@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install Lego Tracker inside a Debian/Ubuntu LXC (or any systemd host). Run as root.
-#   REPO=nordeus1/lego-tracker ./install.sh   (recommended: latest GitHub release tarball)
-#   REPO_URL=git@github.com:nordeus1/lego-tracker.git ./install.sh   (private repo: prints a deploy key to add)
+#   REPO=nordeus1/bricks-vault ./install.sh   (recommended: latest GitHub release tarball)
+#   REPO_URL=git@github.com:nordeus1/bricks-vault.git ./install.sh   (private repo: prints a deploy key to add)
 #   REPO_URL=https://github.com/you/lego-tracker.git ./install.sh    (public repo)
 #   ./install.sh --local      # use the checkout this script lives in
 set -euo pipefail

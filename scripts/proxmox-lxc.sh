@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run on the PROXMOX HOST as root. Creates a Debian LXC and installs Lego Tracker in it.
-#   REPO=nordeus1/lego-tracker ./proxmox-lxc.sh                      (recommended: GitHub release tarball)
-#   REPO_URL=git@github.com:nordeus1/lego-tracker.git ./proxmox-lxc.sh   (git clone over SSH deploy key)
+#   REPO=nordeus1/bricks-vault ./proxmox-lxc.sh                      (recommended: GitHub release tarball)
+#   REPO_URL=git@github.com:nordeus1/bricks-vault.git ./proxmox-lxc.sh   (git clone over SSH deploy key)
 # Optional env: CTID, HOSTNAME_CT, STORAGE, TEMPLATE_STORAGE, BRIDGE, DISK_GB, RAM_MB, CORES, IP (dhcp|x.x.x.x/24,gw=...)
 set -euo pipefail
 command -v pct >/dev/null || { echo "Run this on a Proxmox host" >&2; exit 1; }
