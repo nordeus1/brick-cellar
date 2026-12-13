@@ -7,7 +7,14 @@ Self-hosted LEGO collection tracker: searchable set and minifigure catalog (Rebr
 - **UI:** server-rendered Jinja templates + small vanilla JS, light/dark theme, no build step, no Node
 - **Run:** uvicorn under systemd inside a Debian 12 LXC
 
-## Install on Proxmox
+## Install on Proxmox (release tarball, recommended)
+Tagging `vX.Y.Z` (must match `VERSION`) runs `.github/workflows/release.yml`: tests, then a tarball and sha256 are attached to a GitHub Release. The container downloads and verifies the latest release; no git or SSH key is needed in it.
+
+    REPO=nordeus1/lego-tracker bash scripts/proxmox-lxc.sh
+
+A public repo needs nothing else. For a **private** repo a read-only fine-grained token (this repo, Contents: read) is needed to download release assets. The script asks for it with hidden input and stores it root-only in `/etc/lego-tracker.token` (0600). It is never put on a command line or in the environment. `update.sh` checks the latest release, verifies the checksum, swaps the code (keeping the previous copy for `--rollback`) and restarts.
+
+## Alternative: git clone
 On the Proxmox host (creates the LXC and installs everything):
 ```bash
 REPO_URL=git@github.com:nordeus1/lego-tracker.git bash scripts/proxmox-lxc.sh

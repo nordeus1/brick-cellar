@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Install Lego Tracker inside a Debian/Ubuntu LXC (or any systemd host). Run as root.
+#   REPO=nordeus1/lego-tracker ./install.sh   (recommended: latest GitHub release tarball)
 #   REPO_URL=git@github.com:nordeus1/lego-tracker.git ./install.sh   (private repo: prints a deploy key to add)
 #   REPO_URL=https://github.com/you/lego-tracker.git ./install.sh    (public repo)
 #   ./install.sh --local      # use the checkout this script lives in
@@ -14,7 +15,8 @@ PORT="${PORT:-8080}"
 
 [[ $EUID -eq 0 ]] || { echo "Run as root" >&2; exit 1; }
 LOCAL=0; [[ "${1:-}" == "--local" ]] && LOCAL=1
-[[ $LOCAL -eq 1 || -n "${REPO_URL:-}" ]] || { echo "Set REPO_URL or use --local" >&2; exit 1; }
+REPO="${REPO:-}"   # owner/repo -> install from the latest GitHub release tarball (no git, no SSH key)
+[[ $LOCAL -eq 1 || -n "$REPO" || -n "${REPO_URL:-}" ]] || { echo "Set REPO=owner/repo (release), REPO_URL (git) or use --local" >&2; exit 1; }
 
 export DEBIAN_FRONTEND=noninteractive
 echo ">> Installing system packages"
@@ -25,7 +27,7 @@ id "$APP_USER" &>/dev/null || useradd --system --home "$DATA_DIR" --shell /usr/s
 mkdir -p "$APP_DIR" "$DATA_DIR"
 
 # Private repo over SSH: create a read-only deploy key (no token stored anywhere).
-if [[ "${REPO_URL:-}" == git@* || "${REPO_URL:-}" == ssh://* ]]; then
+if [[ -z $REPO && ( "${REPO_URL:-}" == git@* || "${REPO_URL:-}" == ssh://* ) ]]; then
   KEY=/root/.ssh/lego_deploy
   mkdir -p /root/.ssh && chmod 700 /root/.ssh
   [[ -f $KEY ]] || ssh-keygen -q -t ed25519 -N "" -C "lego-tracker@$(hostname)" -f "$KEY"
@@ -45,7 +47,12 @@ SSHCFG
 fi
 
 echo ">> Fetching application"
-if [[ $LOCAL -eq 1 ]]; then
+if [[ -n $REPO && $LOCAL -eq 0 ]]; then
+  # shellcheck source=lib-release.sh
+  source "$(dirname "${BASH_SOURCE[0]}")/lib-release.sh"
+  TAG=$(install_release "$REPO" "$APP_DIR"); echo "Installed release $TAG"
+  echo "$REPO" > /etc/lego-tracker.repo
+elif [[ $LOCAL -eq 1 ]]; then
   SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   rsync -a --delete --exclude data --exclude .venv --exclude .git "$SRC"/ "$APP_DIR"/
 else

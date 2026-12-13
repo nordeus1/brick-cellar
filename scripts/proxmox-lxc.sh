@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Run on the PROXMOX HOST as root. Creates a Debian LXC and installs Lego Tracker in it.
-#   REPO_URL=git@github.com:nordeus1/lego-tracker.git ./proxmox-lxc.sh   (private repo, SSH deploy key)
+#   REPO=nordeus1/lego-tracker ./proxmox-lxc.sh                      (recommended: GitHub release tarball)
+#   REPO_URL=git@github.com:nordeus1/lego-tracker.git ./proxmox-lxc.sh   (git clone over SSH deploy key)
 # Optional env: CTID, HOSTNAME_CT, STORAGE, TEMPLATE_STORAGE, BRIDGE, DISK_GB, RAM_MB, CORES, IP (dhcp|x.x.x.x/24,gw=...)
 set -euo pipefail
 command -v pct >/dev/null || { echo "Run this on a Proxmox host" >&2; exit 1; }
-: "${REPO_URL:?Set REPO_URL}"
+REPO="${REPO:-}"; REPO_URL="${REPO_URL:-}"
+[[ -n $REPO || -n $REPO_URL ]] || { echo "Set REPO=owner/repo (release) or REPO_URL" >&2; exit 1; }
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CTID="${CTID:-$(pvesh get /cluster/nextid)}"
 HOSTNAME_CT="${HOSTNAME_CT:-lego-tracker}"
 STORAGE="${STORAGE:-local-lvm}"
@@ -30,7 +33,7 @@ for i in {1..30}; do pct exec "$CTID" -- getent hosts deb.debian.org >/dev/null 
 
 echo ">> Installing inside container"
 pct exec "$CTID" -- bash -c "apt-get update -qq && apt-get install -y -qq curl git ca-certificates openssh-client"
-if [[ "$REPO_URL" == git@* || "$REPO_URL" == ssh://* ]]; then
+if [[ -z $REPO && ( "$REPO_URL" == git@* || "$REPO_URL" == ssh://* ) ]]; then
   # Private repo: deploy key generated inside the container; the private key never leaves it.
   pct exec "$CTID" -- bash -c 'mkdir -p /root/.ssh && chmod 700 /root/.ssh && [ -f /root/.ssh/lego_deploy ] || ssh-keygen -q -t ed25519 -N "" -C lego-tracker -f /root/.ssh/lego_deploy; printf "Host github.com\n  IdentityFile /root/.ssh/lego_deploy\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n" > /root/.ssh/config; chmod 600 /root/.ssh/config'
   echo; echo "Add this as a READ-ONLY deploy key on the repo (Settings -> Deploy keys):"; echo
@@ -39,5 +42,19 @@ if [[ "$REPO_URL" == git@* || "$REPO_URL" == ssh://* ]]; then
     read -r -p "Press Enter once the key is added... "
   done
 fi
-pct exec "$CTID" -- bash -c "git clone -q '$REPO_URL' /tmp/lego-src && REPO_URL='$REPO_URL' bash /tmp/lego-src/scripts/install.sh && rm -rf /tmp/lego-src"
+if [[ -n $REPO ]]; then
+  # Release mode: push the scripts from the host; the container downloads the release itself.
+  pct exec "$CTID" -- mkdir -p /tmp/lego-scripts
+  read -r -p "Is the GitHub repo private? [y/N] " priv
+  if [[ $priv == [yY]* ]]; then
+    echo "Create a fine-grained token: this repo only, Contents: read-only. Input is hidden."
+    read -rs -p "Token: " TOK; echo
+    TF=$(mktemp); (umask 077; printf '%s' "$TOK" > "$TF"); unset TOK
+    pct push "$CTID" "$TF" /etc/lego-tracker.token --perms 600; shred -u "$TF"
+  fi
+  for f in install.sh update.sh lib-release.sh; do pct push "$CTID" "$SCRIPT_DIR/$f" "/tmp/lego-scripts/$f" --perms 755; done
+  pct exec "$CTID" -- bash -c "apt-get install -y -qq python3 >/dev/null; REPO='$REPO' bash /tmp/lego-scripts/install.sh; rm -rf /tmp/lego-scripts"
+else
+  pct exec "$CTID" -- bash -c "git clone -q '$REPO_URL' /tmp/lego-src && REPO_URL='$REPO_URL' bash /tmp/lego-src/scripts/install.sh && rm -rf /tmp/lego-src"
+fi
 echo "Done. Container $CTID — open http://$(pct exec "$CTID" -- hostname -I | awk '{print $1}'):8080"

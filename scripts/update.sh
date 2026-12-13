@@ -18,6 +18,11 @@ if [[ $ROLLBACK -eq 1 ]]; then
   prev=$(cat "$BACKUPS/previous_commit" 2>/dev/null || true)
   systemctl stop lego-tracker
   cp "$last" "$DATA_DIR/lego.db"; chown lego: "$DATA_DIR/lego.db"
+  if [[ -d $APP_DIR.prev ]]; then   # release mode
+    rm -rf "$APP_DIR.bad"; mv "$APP_DIR" "$APP_DIR.bad"; mv "$APP_DIR.prev" "$APP_DIR"
+    [[ -d $APP_DIR.bad/.venv && ! -d $APP_DIR/.venv ]] && mv "$APP_DIR.bad/.venv" "$APP_DIR/.venv"
+    "$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
+  fi
   [[ -n $prev ]] && git -C "$APP_DIR" checkout -q "$prev" && "$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
   systemctl start lego-tracker; echo "Rolled back to ${prev:-current code} + $last"; exit 0
 fi
@@ -36,7 +41,12 @@ if [[ $SYSTEM -eq 1 ]]; then
 fi
 
 OLD=$(cat "$APP_DIR/VERSION")
-if [[ -d $APP_DIR/.git ]]; then
+if [[ -f /etc/lego-tracker.repo ]]; then
+  echo ">> Checking latest GitHub release"
+  source "$APP_DIR/scripts/lib-release.sh"
+  NEW=$(cd /tmp && install_release "$(cat /etc/lego-tracker.repo)" "$APP_DIR")
+  echo "Installed release $NEW"
+elif [[ -d $APP_DIR/.git ]]; then
   git -C "$APP_DIR" rev-parse HEAD > "$BACKUPS/previous_commit"
   echo ">> Pulling latest code"
   git -C "$APP_DIR" pull -q --ff-only
