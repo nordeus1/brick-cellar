@@ -1,7 +1,9 @@
 name: release
+# Merging a change to VERSION on main publishes release v<VERSION> (the tag is created by GitHub).
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [VERSION]
 permissions:
   contents: write
 jobs:
@@ -11,14 +13,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.13" }
-      - name: Check tag matches VERSION
-        run: test "v$(cat VERSION)" = "${GITHUB_REF_NAME}"
-      - name: Test
-        run: pip install -r requirements.txt && pytest -q tests
-      - name: Build tarball
-        run: |
-          git archive --format=tar.gz --prefix=lego-tracker/ -o "lego-tracker-${GITHUB_REF_NAME}.tar.gz" HEAD
-          sha256sum "lego-tracker-${GITHUB_REF_NAME}.tar.gz" > "lego-tracker-${GITHUB_REF_NAME}.tar.gz.sha256"
-      - name: Publish release
+      - name: Skip if release exists
+        id: check
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "$GITHUB_REF_NAME" lego-tracker-*.tar.gz* --generate-notes --title "$GITHUB_REF_NAME"
+        run: |
+          V="v$(cat VERSION)"; echo "tag=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "$V" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Test
+        if: steps.check.outputs.exists != 'true'
+        run: pip install -r requirements.txt && pytest -q
+      - name: Build and publish
+        if: steps.check.outputs.exists != 'true'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          T="${{ steps.check.outputs.tag }}"
+          git archive --format=tar.gz --prefix=lego-tracker/ -o "lego-tracker-$T.tar.gz" HEAD
+          sha256sum "lego-tracker-$T.tar.gz" > "lego-tracker-$T.tar.gz.sha256"
+          gh release create "$T" lego-tracker-*.tar.gz* --target "$GITHUB_SHA" --generate-notes --title "$T"

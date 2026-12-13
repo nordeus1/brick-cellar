@@ -33,3 +33,24 @@ def test_flow():
         assert "800.00" in c.get("/collection").text
         assert "75192-1" in c.get("/api/export.csv").text
         assert c.patch(f"/api/collection/{cid}", json={"quantity": 0}).json()["deleted"]
+
+
+def test_fresh_and_legacy_db_migrate(tmp_path, monkeypatch):
+    """Fresh DB gets the schema; a pre-Alembic (v0.1.x) DB is stamped and keeps its data."""
+    import sqlalchemy as sa
+    from app import db as dbmod
+    # legacy: tables from create_all, no alembic_version
+    legacy = sa.create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    dbmod.Base.metadata.create_all(legacy)
+    with legacy.begin() as c:
+        c.execute(sa.text("INSERT INTO sets (set_num, name) VALUES ('1-1', 'Old set')"))
+    monkeypatch.setattr(dbmod, "engine", legacy)
+    dbmod.init_db()
+    with legacy.connect() as c:
+        assert c.execute(sa.text("SELECT name FROM sets")).scalar() == "Old set"
+        assert c.execute(sa.text("SELECT version_num FROM alembic_version")).scalar() == "0001"
+    # fresh
+    fresh = sa.create_engine(f"sqlite:///{tmp_path / 'new.db'}")
+    monkeypatch.setattr(dbmod, "engine", fresh)
+    dbmod.init_db()
+    assert "collection" in sa.inspect(fresh).get_table_names()

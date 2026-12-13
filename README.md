@@ -8,7 +8,7 @@ Self-hosted LEGO collection tracker: searchable set and minifigure catalog (Rebr
 - **Run:** uvicorn under systemd inside a Debian 12 LXC
 
 ## Install on Proxmox (release tarball, recommended)
-Tagging `vX.Y.Z` (must match `VERSION`) runs `.github/workflows/release.yml`: tests, then a tarball and sha256 are attached to a GitHub Release. The container downloads and verifies the latest release; no git or SSH key is needed in it.
+Merging a change to `VERSION` on `main` runs `.github/workflows/release.yml`: tests, then GitHub creates tag `vX.Y.Z` and a Release with a tarball and sha256 (no manual tagging). Bump `VERSION` in the PR that should ship as a release. The container downloads and verifies the latest release; no git or SSH key is needed in it.
 
     REPO=nordeus1/bricks-vault bash scripts/proxmox-lxc.sh
 
@@ -28,6 +28,9 @@ Inside the container: `/opt/lego-tracker/scripts/update.sh`
 - default: DB backup → `git pull` → install pinned deps → restart → health check
 - `--deps` upgrade Python deps to newest allowed by `requirements.txt` · `--system` apt upgrade · `--all` both · `--rollback` restore previous code + DB
 Versions: app = `VERSION`, deps = `requirements.txt` ranges (a `pip freeze` is saved after each update), runtime/DB = OS packages via `--system`.
+
+## Database migrations
+Schema changes are Alembic scripts in `migrations/`, applied automatically at app start. Installs from before migrations existed are stamped as revision `0001` first, so updates keep your data. Create one with `alembic revision --autogenerate -m "msg"` after editing `app/models.py`.
 
 ## Configuration
 `/etc/lego-tracker.env` then `systemctl restart lego-tracker`:
