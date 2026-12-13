@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Update Bricks Vault. Run as root inside the container.
+# Update BrickStash. Run as root inside the container.
 #   update.sh            app code + pinned python deps (from the repo)
 #   update.sh --deps     also upgrade Python deps to the newest versions allowed by requirements.txt
 #   update.sh --system   also apt upgrade the OS (python, sqlite, ...)
 #   update.sh --all      both
 #   update.sh --rollback restore the previous code + DB backup
 set -euo pipefail
-APP_DIR=/opt/bricks-vault; DATA_DIR=/var/lib/bricks-vault; BACKUPS=$DATA_DIR/backups
+APP_DIR=/opt/brick-stash; DATA_DIR=/var/lib/brick-stash; BACKUPS=$DATA_DIR/backups
 [[ $EUID -eq 0 ]] || { echo "Run as root" >&2; exit 1; }
 DEPS=0; SYSTEM=0; ROLLBACK=0
 for a in "$@"; do case $a in --deps) DEPS=1;; --system) SYSTEM=1;; --all) DEPS=1; SYSTEM=1;; --rollback) ROLLBACK=1;;
@@ -16,7 +16,7 @@ if [[ $ROLLBACK -eq 1 ]]; then
   last=$(ls -1t "$BACKUPS"/bricks-*.db 2>/dev/null | head -1 || true)
   [[ -n $last ]] || { echo "No backup found"; exit 1; }
   prev=$(cat "$BACKUPS/previous_commit" 2>/dev/null || true)
-  systemctl stop bricks-vault
+  systemctl stop brick-stash
   cp "$last" "$DATA_DIR/bricks.db"; chown bricks: "$DATA_DIR/bricks.db"
   if [[ -d $APP_DIR.prev ]]; then   # release mode
     rm -rf "$APP_DIR.bad"; mv "$APP_DIR" "$APP_DIR.bad"; mv "$APP_DIR.prev" "$APP_DIR"
@@ -24,7 +24,7 @@ if [[ $ROLLBACK -eq 1 ]]; then
     "$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
   fi
   [[ -n $prev ]] && git -C "$APP_DIR" checkout -q "$prev" && "$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
-  systemctl start bricks-vault; echo "Rolled back to ${prev:-current code} + $last"; exit 0
+  systemctl start brick-stash; echo "Rolled back to ${prev:-current code} + $last"; exit 0
 fi
 
 mkdir -p "$BACKUPS"
@@ -41,10 +41,10 @@ if [[ $SYSTEM -eq 1 ]]; then
 fi
 
 OLD=$(cat "$APP_DIR/VERSION")
-if [[ -f /etc/bricks-vault.repo ]]; then
+if [[ -f /etc/brick-stash.repo ]]; then
   echo ">> Checking latest GitHub release"
   source "$APP_DIR/scripts/lib-release.sh"
-  NEW=$(cd /tmp && install_release "$(cat /etc/bricks-vault.repo)" "$APP_DIR")
+  NEW=$(cd /tmp && install_release "$(cat /etc/brick-stash.repo)" "$APP_DIR")
   echo "Installed release $NEW"
 elif [[ -d $APP_DIR/.git ]]; then
   git -C "$APP_DIR" rev-parse HEAD > "$BACKUPS/previous_commit"
@@ -61,9 +61,9 @@ else "$PIP" install -q -r "$APP_DIR/requirements.txt"; fi
 "$PIP" freeze > "$BACKUPS/pip-freeze-$(date +%Y%m%d).txt"
 
 echo ">> Restarting"
-systemctl restart bricks-vault
+systemctl restart brick-stash
 for i in {1..20}; do
   if curl -fs "http://127.0.0.1:${PORT:-8080}/api/health" >/dev/null; then
     echo "OK: $OLD -> $(cat "$APP_DIR/VERSION")"; exit 0; fi; sleep 1
 done
-echo "Service did not become healthy. Check: journalctl -u bricks-vault -e ; or run: update.sh --rollback" >&2; exit 1
+echo "Service did not become healthy. Check: journalctl -u brick-stash -e ; or run: update.sh --rollback" >&2; exit 1

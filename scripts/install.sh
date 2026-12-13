@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Install Bricks Vault inside a Debian/Ubuntu LXC (or any systemd host). Run as root.
-#   REPO=nordeus1/bricks-vault ./install.sh   (recommended: latest GitHub release tarball)
-#   REPO_URL=git@github.com:nordeus1/bricks-vault.git ./install.sh   (private repo: prints a deploy key to add)
-#   REPO_URL=https://github.com/you/bricks-vault.git ./install.sh    (public repo)
+# Install BrickStash inside a Debian/Ubuntu LXC (or any systemd host). Run as root.
+#   REPO=nordeus1/brick-stash ./install.sh   (recommended: latest GitHub release tarball)
+#   REPO_URL=git@github.com:nordeus1/brick-stash.git ./install.sh   (private repo: prints a deploy key to add)
+#   REPO_URL=https://github.com/you/brick-stash.git ./install.sh    (public repo)
 #   ./install.sh --local      # use the checkout this script lives in
 set -euo pipefail
 
 APP_USER=bricks
-APP_DIR=/opt/bricks-vault
-DATA_DIR=/var/lib/bricks-vault
-ENV_FILE=/etc/bricks-vault.env
+APP_DIR=/opt/brick-stash
+DATA_DIR=/var/lib/brick-stash
+ENV_FILE=/etc/brick-stash.env
 BRANCH="${BRANCH:-main}"
 PORT="${PORT:-8080}"
 
@@ -30,7 +30,7 @@ mkdir -p "$APP_DIR" "$DATA_DIR"
 if [[ -z $REPO && ( "${REPO_URL:-}" == git@* || "${REPO_URL:-}" == ssh://* ) ]]; then
   KEY=/root/.ssh/bricks_deploy
   mkdir -p /root/.ssh && chmod 700 /root/.ssh
-  [[ -f $KEY ]] || ssh-keygen -q -t ed25519 -N "" -C "bricks-vault@$(hostname)" -f "$KEY"
+  [[ -f $KEY ]] || ssh-keygen -q -t ed25519 -N "" -C "brick-stash@$(hostname)" -f "$KEY"
   grep -q "bricks_deploy" /root/.ssh/config 2>/dev/null || cat >> /root/.ssh/config <<SSHCFG
 Host github.com
   IdentityFile $KEY
@@ -51,7 +51,7 @@ if [[ -n $REPO && $LOCAL -eq 0 ]]; then
   # shellcheck source=lib-release.sh
   source "$(dirname "${BASH_SOURCE[0]}")/lib-release.sh"
   TAG=$(install_release "$REPO" "$APP_DIR"); echo "Installed release $TAG"
-  echo "$REPO" > /etc/bricks-vault.repo
+  echo "$REPO" > /etc/brick-stash.repo
 elif [[ $LOCAL -eq 1 ]]; then
   SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   rsync -a --delete --exclude data --exclude .venv --exclude .git "$SRC"/ "$APP_DIR"/
@@ -80,9 +80,9 @@ ENV
 fi
 chown -R "$APP_USER": "$DATA_DIR"; chown -R root:root "$APP_DIR"; chmod -R go+rX "$APP_DIR"
 
-cat > /etc/systemd/system/bricks-vault.service <<UNIT
+cat > /etc/systemd/system/brick-stash.service <<UNIT
 [Unit]
-Description=Bricks Vault
+Description=BrickStash
 After=network-online.target
 Wants=network-online.target
 
@@ -100,10 +100,10 @@ ReadWritePaths=$DATA_DIR
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
-systemctl enable --now bricks-vault
+systemctl enable --now brick-stash
 
 IP=$(hostname -I | awk '{print $1}')
 echo
-echo "Bricks Vault installed: http://$IP:$PORT"
+echo "BrickStash installed: http://$IP:$PORT"
 echo "The catalog downloads in the background on first start (a few minutes)."
 echo "Config: $ENV_FILE   Update: $APP_DIR/scripts/update.sh"

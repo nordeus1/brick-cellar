@@ -1,4 +1,4 @@
-# Bricks Vault
+# BrickStash
 
 Self-hosted tracker for your brick collection: a searchable catalog of sets and minifigures (Rebrickable data), your own inventory with condition, quantity and purchase price, and market prices from pluggable providers. Runs as a single small service with an SQLite file, designed for a Proxmox LXC container.
 
@@ -18,9 +18,9 @@ Self-hosted tracker for your brick collection: a searchable catalog of sets and 
 Run on the **Proxmox host** as root. It creates an unprivileged Debian 12 container and installs everything in it:
 
 ```bash
-git clone https://github.com/nordeus1/bricks-vault.git
-cd bricks-vault
-REPO=nordeus1/bricks-vault bash scripts/proxmox-lxc.sh
+git clone https://github.com/nordeus1/brick-stash.git
+cd brick-stash
+REPO=nordeus1/brick-stash bash scripts/proxmox-lxc.sh
 ```
 
 Answer `n` to "Is the GitHub repo private?". When it finishes it prints the URL, `http://<container-ip>:8080`. The catalog (themes, sets, minifigs) downloads in the background on first start and takes a few minutes. Progress is shown on the dashboard and in Settings.
@@ -31,26 +31,26 @@ Optional environment variables for the script: `CTID`, `HOSTNAME_CT`, `STORAGE` 
 As root inside it:
 
 ```bash
-git clone https://github.com/nordeus1/bricks-vault.git && cd bricks-vault
-REPO=nordeus1/bricks-vault ./scripts/install.sh      # latest GitHub release
+git clone https://github.com/nordeus1/brick-stash.git && cd brick-stash
+REPO=nordeus1/brick-stash ./scripts/install.sh      # latest GitHub release
 # or: ./scripts/install.sh --local                   # from this checkout
 ```
 
-Locations: code `/opt/bricks-vault`, data `/var/lib/bricks-vault` (database `bricks.db`, backups in `backups/`), config `/etc/bricks-vault.env`, service `bricks-vault`.
+Locations: code `/opt/brick-stash`, data `/var/lib/brick-stash` (database `bricks.db`, backups in `backups/`), config `/etc/brick-stash.env`, service `brick-stash`.
 
 ## Manage
 
 | Task | Command (inside the container) |
 |---|---|
-| Status | `systemctl status bricks-vault` |
-| Logs | `journalctl -u bricks-vault -f` |
-| Restart | `systemctl restart bricks-vault` |
-| Edit configuration | edit `/etc/bricks-vault.env`, then restart |
+| Status | `systemctl status brick-stash` |
+| Logs | `journalctl -u brick-stash -f` |
+| Restart | `systemctl restart brick-stash` |
+| Edit configuration | edit `/etc/brick-stash.env`, then restart |
 | Re-sync the catalog | Settings → "Sync now" |
 | Refresh prices | My collection → "Refresh prices" |
-| Backup | copy `/var/lib/bricks-vault/bricks.db` (or use the automatic ones, see Update) |
+| Backup | copy `/var/lib/brick-stash/bricks.db` (or use the automatic ones, see Update) |
 
-### Configuration (`/etc/bricks-vault.env`)
+### Configuration (`/etc/brick-stash.env`)
 | Variable | Meaning |
 |---|---|
 | `BRICKS_CURRENCY` | Price currency, default `EUR` |
@@ -62,11 +62,11 @@ Locations: code `/opt/bricks-vault`, data `/var/lib/bricks-vault` (database `bri
 Inside the container:
 
 ```bash
-/opt/bricks-vault/scripts/update.sh            # latest release
-/opt/bricks-vault/scripts/update.sh --deps     # also upgrade Python dependencies within requirements.txt
-/opt/bricks-vault/scripts/update.sh --system   # also apt-upgrade the OS (Python, SQLite, ...)
-/opt/bricks-vault/scripts/update.sh --all      # both
-/opt/bricks-vault/scripts/update.sh --rollback # restore previous code and the latest DB backup
+/opt/brick-stash/scripts/update.sh            # latest release
+/opt/brick-stash/scripts/update.sh --deps     # also upgrade Python dependencies within requirements.txt
+/opt/brick-stash/scripts/update.sh --system   # also apt-upgrade the OS (Python, SQLite, ...)
+/opt/brick-stash/scripts/update.sh --all      # both
+/opt/brick-stash/scripts/update.sh --rollback # restore previous code and the latest DB backup
 ```
 
 Each run backs up the database (last 7 kept), installs the newest release after verifying its checksum, applies database migrations on start, restarts the service and checks `/api/health`. A `pip freeze` is saved after every update.
@@ -89,11 +89,11 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 CI runs the tests and a bash syntax check on every pull request. Use squash merges.
 
 ## Private fork
-If you keep your own copy private, `scripts/proxmox-lxc.sh` and `scripts/install.sh` also support a read-only token (stored root-only in `/etc/bricks-vault.token`, asked for with hidden input) or `REPO_URL=git@github.com:<you>/<repo>.git`, which generates a read-only SSH deploy key inside the container.
+If you keep your own copy private, `scripts/proxmox-lxc.sh` and `scripts/install.sh` also support a read-only token (stored root-only in `/etc/brick-stash.token`, asked for with hidden input) or `REPO_URL=git@github.com:<you>/<repo>.git`, which generates a read-only SSH deploy key inside the container.
 
 ## Troubleshooting
 - **Empty catalog:** open Settings and check the sync status or error; the container needs outbound HTTPS to `cdn.rebrickable.com`.
 - **No prices:** the BrickLink keys are not set (Settings shows what is configured). Minifigure prices also need `REBRICKABLE_API_KEY`.
-- **Update did not come up healthy:** `journalctl -u bricks-vault -e`, then `update.sh --rollback`.
+- **Update did not come up healthy:** `journalctl -u brick-stash -e`, then `update.sh --rollback`.
 
 This is an unofficial fan project. It is not affiliated with or endorsed by any brick manufacturer, Rebrickable or BrickLink.
