@@ -1,0 +1,251 @@
+import csv
+import io
+import threading
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session
+
+from . import config, prices, sync
+from .db import SessionLocal, get_db, init_db
+from .models import CollectionItem, LegoSet, Meta, Minifig, Price, SetMinifig, Theme
+
+PAGE = 48
+templates = Jinja2Templates(directory=str(config.BASE_DIR / "templates"))
+templates.env.globals.update(version=config.VERSION, currency=config.CURRENCY)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    init_db()
+    with SessionLocal() as db:
+        empty = db.query(LegoSet).first() is None
+    if empty and config.SYNC_ON_START:
+        sync.start_sync_thread()
+    yield
+
+
+app = FastAPI(title="Lego Tracker", version=config.VERSION, lifespan=lifespan)
+app.mount("/static", StaticFiles(directory=str(config.BASE_DIR / "static")), name="static")
+
+
+def meta(db, key):
+    m = db.get(Meta, key)
+    return m.value if m else None
+
+
+def owned_map(db, kind):
+    out = {}
+    for c in db.query(CollectionItem).filter_by(kind=kind):
+        out[c.item_id] = out.get(c.item_id, 0) + c.quantity
+    return out
+
+
+def collection_value(db):
+    total, missing = 0.0, 0
+    for c in db.query(CollectionItem):
+        p = prices.best_price(db, c.kind, c.item_id, c.condition)
+        if p is None:
+            missing += 1
+        else:
+            total += p * c.quantity
+    return round(total, 2), missing
+
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard(request: Request, db: Session = Depends(get_db)):
+    value, missing = collection_value(db)
+    n_sets = db.query(func.coalesce(func.sum(CollectionItem.quantity), 0)).filter_by(kind="set").scalar()
+    n_figs = db.query(func.coalesce(func.sum(CollectionItem.quantity), 0)).filter_by(kind="minifig").scalar()
+    spent = db.query(func.coalesce(func.sum(CollectionItem.purchase_price * CollectionItem.quantity), 0)).scalar()
+    recent = db.query(CollectionItem).order_by(CollectionItem.added_at.desc()).limit(8).all()
+    return templates.TemplateResponse(request, "index.html", dict(
+        n_sets=n_sets, n_figs=n_figs, value=value, missing=missing, spent=round(spent or 0, 2),
+        recent=[enrich(db, c) for c in recent], catalog=db.query(LegoSet).count(),
+        last_sync=meta(db, "last_sync"), syncing=sync.status))
+
+
+def enrich(db, c):
+    m = db.get(LegoSet, c.item_id) if c.kind == "set" else db.get(Minifig, c.item_id)
+    return {"id": c.id, "kind": c.kind, "item_id": c.item_id, "name": m.name if m else c.item_id,
+            "img": m.img_url if m else None, "condition": c.condition, "quantity": c.quantity,
+            "purchase_price": c.purchase_price, "notes": c.notes,
+            "price": prices.best_price(db, c.kind, c.item_id, c.condition)}
+
+
+@app.get("/sets", response_class=HTMLResponse)
+def sets_page(request: Request, q: str = "", theme: int | None = None, page: int = 1,
+              db: Session = Depends(get_db)):
+    qs = db.query(LegoSet)
+    if q:
+        qs = qs.filter(or_(LegoSet.name.ilike(f"%{q}%"), LegoSet.set_num.ilike(f"{q}%")))
+    if theme:
+        qs = qs.filter(LegoSet.theme_id == theme)
+    total = qs.count()
+    items = qs.order_by(LegoSet.year.desc(), LegoSet.name).offset((page - 1) * PAGE).limit(PAGE).all()
+    themes = db.query(Theme).order_by(Theme.name).all()
+    return templates.TemplateResponse(request, "catalog.html", dict(
+        kind="set", title="Sets", items=[{"id": s.set_num, "name": s.name, "img": s.img_url,
+                                         "sub": f"{s.year or ''} · {s.num_parts or 0} pcs"} for s in items],
+        owned=owned_map(db, "set"), q=q, theme=theme, themes=themes, page=page, total=total, pages=-(-total // PAGE)))
+
+
+@app.get("/minifigs", response_class=HTMLResponse)
+def minifigs_page(request: Request, q: str = "", page: int = 1, db: Session = Depends(get_db)):
+    qs = db.query(Minifig)
+    if q:
+        qs = qs.filter(or_(Minifig.name.ilike(f"%{q}%"), Minifig.fig_num.ilike(f"{q}%")))
+    total = qs.count()
+    items = qs.order_by(Minifig.name).offset((page - 1) * PAGE).limit(PAGE).all()
+    return templates.TemplateResponse(request, "catalog.html", dict(
+        kind="minifig", title="Minifigures", items=[{"id": m.fig_num, "name": m.name, "img": m.img_url,
+                                                    "sub": f"{m.num_parts or 0} parts"} for m in items],
+        owned=owned_map(db, "minifig"), q=q, theme=None, themes=[], page=page, total=total, pages=-(-total // PAGE)))
+
+
+@app.get("/sets/{set_num}", response_class=HTMLResponse)
+def set_detail(request: Request, set_num: str, db: Session = Depends(get_db)):
+    s = db.get(LegoSet, set_num)
+    if not s:
+        raise HTTPException(404, "Set not found")
+    figs = (db.query(Minifig, SetMinifig.quantity).join(SetMinifig, SetMinifig.fig_num == Minifig.fig_num)
+            .filter(SetMinifig.set_num == set_num).all())
+    theme = db.get(Theme, s.theme_id) if s.theme_id else None
+    return templates.TemplateResponse(request, "set_detail.html", dict(
+        s=s, theme=theme, figs=figs, owned=owned_map(db, "set").get(set_num, 0),
+        price_new=prices.best_price(db, "set", set_num, "new"), price_used=prices.best_price(db, "set", set_num, "used"),
+        owned_figs=owned_map(db, "minifig")))
+
+
+@app.get("/collection", response_class=HTMLResponse)
+def collection_page(request: Request, kind: str = "", db: Session = Depends(get_db)):
+    qs = db.query(CollectionItem)
+    if kind in ("set", "minifig"):
+        qs = qs.filter_by(kind=kind)
+    items = [enrich(db, c) for c in qs.order_by(CollectionItem.added_at.desc())]
+    value, missing = collection_value(db)
+    return templates.TemplateResponse(request, "collection.html", dict(
+        items=items, kind=kind, value=value, missing=missing,
+        providers=[p.name for p in prices.PROVIDERS if p.configured()]))
+
+
+@app.get("/settings", response_class=HTMLResponse)
+def settings_page(request: Request, db: Session = Depends(get_db)):
+    return templates.TemplateResponse(request, "settings.html", dict(
+        last_sync=meta(db, "last_sync"), syncing=sync.status, rb_key=bool(config.REBRICKABLE_API_KEY),
+        providers=[(p.name, p.configured()) for p in prices.PROVIDERS], data_dir=str(config.DATA_DIR)))
+
+
+# ---------- JSON API ----------
+class AddItem(BaseModel):
+    kind: str = Field(pattern="^(set|minifig)$")
+    item_id: str
+    quantity: int = Field(1, ge=1, le=9999)
+    condition: str = Field("new", pattern="^(new|used)$")
+    purchase_price: float | None = None
+    notes: str | None = None
+
+
+class UpdateItem(BaseModel):
+    quantity: int | None = Field(None, ge=0, le=9999)
+    condition: str | None = Field(None, pattern="^(new|used)$")
+    purchase_price: float | None = None
+    notes: str | None = None
+    manual_price: float | None = None
+
+
+@app.post("/api/collection")
+def add_item(body: AddItem, db: Session = Depends(get_db)):
+    exists = db.get(LegoSet, body.item_id) if body.kind == "set" else db.get(Minifig, body.item_id)
+    if not exists:
+        raise HTTPException(404, "Unknown catalog item")
+    row = db.query(CollectionItem).filter_by(kind=body.kind, item_id=body.item_id, condition=body.condition).first()
+    if row:
+        row.quantity += body.quantity
+        if body.purchase_price is not None:
+            row.purchase_price = body.purchase_price
+    else:
+        row = CollectionItem(**body.model_dump())
+        db.add(row)
+    db.commit()
+    return {"id": row.id, "quantity": row.quantity}
+
+
+@app.patch("/api/collection/{cid}")
+def update_item(cid: int, body: UpdateItem, db: Session = Depends(get_db)):
+    row = db.get(CollectionItem, cid)
+    if not row:
+        raise HTTPException(404)
+    data = body.model_dump(exclude_unset=True)
+    manual = data.pop("manual_price", None)
+    if data.get("quantity") == 0:
+        db.delete(row)
+        db.commit()
+        return {"deleted": True}
+    for k, v in data.items():
+        setattr(row, k, v)
+    db.commit()
+    if manual is not None:
+        prices.set_price(db, row.kind, row.item_id, "manual", row.condition, manual)
+    return {"ok": True}
+
+
+@app.delete("/api/collection/{cid}")
+def delete_item(cid: int, db: Session = Depends(get_db)):
+    row = db.get(CollectionItem, cid)
+    if row:
+        db.delete(row)
+        db.commit()
+    return {"deleted": True}
+
+
+def _refresh_all():
+    with SessionLocal() as db:
+        for c in db.query(CollectionItem).all():
+            prices.refresh_item(db, c.kind, c.item_id, c.condition)
+
+
+@app.post("/api/prices/refresh")
+def refresh_prices(kind: str | None = None, item_id: str | None = None, condition: str = "new",
+                   db: Session = Depends(get_db)):
+    if not any(p.configured() for p in prices.PROVIDERS):
+        raise HTTPException(400, "No price provider configured (see Settings)")
+    if kind and item_id:
+        return {"updated": prices.refresh_item(db, kind, item_id, condition)}
+    threading.Thread(target=_refresh_all, daemon=True).start()
+    return {"started": True}
+
+
+@app.post("/api/sync")
+def trigger_sync():
+    if not sync.status["running"]:
+        sync.start_sync_thread()
+    return sync.status
+
+
+@app.get("/api/sync/status")
+def sync_status():
+    return sync.status
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "version": config.VERSION}
+
+
+@app.get("/api/export.csv")
+def export_csv(db: Session = Depends(get_db)):
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["kind", "id", "name", "condition", "quantity", "purchase_price", "market_price", "notes"])
+    for c in db.query(CollectionItem):
+        e = enrich(db, c)
+        w.writerow([e["kind"], e["item_id"], e["name"], e["condition"], e["quantity"],
+                    e["purchase_price"], e["price"], e["notes"] or ""])
+    return Response(buf.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=lego-collection.csv"})

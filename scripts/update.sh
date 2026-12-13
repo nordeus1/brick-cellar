@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Update Lego Tracker. Run as root inside the container.
+#   update.sh            app code + pinned python deps (from the repo)
+#   update.sh --deps     also upgrade Python deps to the newest versions allowed by requirements.txt
+#   update.sh --system   also apt upgrade the OS (python, sqlite, ...)
+#   update.sh --all      both
+#   update.sh --rollback restore the previous code + DB backup
+set -euo pipefail
+APP_DIR=/opt/lego-tracker; DATA_DIR=/var/lib/lego-tracker; BACKUPS=$DATA_DIR/backups
+[[ $EUID -eq 0 ]] || { echo "Run as root" >&2; exit 1; }
+DEPS=0; SYSTEM=0; ROLLBACK=0
+for a in "$@"; do case $a in --deps) DEPS=1;; --system) SYSTEM=1;; --all) DEPS=1; SYSTEM=1;; --rollback) ROLLBACK=1;;
+  *) echo "Unknown option $a"; exit 1;; esac; done
+
+if [[ $ROLLBACK -eq 1 ]]; then
+  last=$(ls -1t "$BACKUPS"/lego-*.db 2>/dev/null | head -1 || true)
+  [[ -n $last ]] || { echo "No backup found"; exit 1; }
+  prev=$(cat "$BACKUPS/previous_commit" 2>/dev/null || true)
+  systemctl stop lego-tracker
+  cp "$last" "$DATA_DIR/lego.db"; chown lego: "$DATA_DIR/lego.db"
+  [[ -n $prev ]] && git -C "$APP_DIR" checkout -q "$prev" && "$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
+  systemctl start lego-tracker; echo "Rolled back to ${prev:-current code} + $last"; exit 0
+fi
+
+mkdir -p "$BACKUPS"
+echo ">> Backing up database"
+if [[ -f $DATA_DIR/lego.db ]]; then
+  sqlite3 "$DATA_DIR/lego.db" ".backup '$BACKUPS/lego-$(date +%Y%m%d-%H%M%S).db'"
+  ls -1t "$BACKUPS"/lego-*.db | tail -n +8 | xargs -r rm -f   # keep last 7
+fi
+
+if [[ $SYSTEM -eq 1 ]]; then
+  echo ">> Upgrading OS packages"
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq && apt-get -y -qq upgrade
+fi
+
+OLD=$(cat "$APP_DIR/VERSION")
+if [[ -d $APP_DIR/.git ]]; then
+  git -C "$APP_DIR" rev-parse HEAD > "$BACKUPS/previous_commit"
+  echo ">> Pulling latest code"
+  git -C "$APP_DIR" pull -q --ff-only
+else
+  echo ">> $APP_DIR is not a git checkout; skipping code pull"
+fi
+
+echo ">> Updating Python dependencies"
+PIP="$APP_DIR/.venv/bin/pip"
+if [[ $DEPS -eq 1 ]]; then "$PIP" install -q --upgrade -r "$APP_DIR/requirements.txt"
+else "$PIP" install -q -r "$APP_DIR/requirements.txt"; fi
+"$PIP" freeze > "$BACKUPS/pip-freeze-$(date +%Y%m%d).txt"
+
+echo ">> Restarting"
+systemctl restart lego-tracker
+for i in {1..20}; do
+  if curl -fs "http://127.0.0.1:${PORT:-8080}/api/health" >/dev/null; then
+    echo "OK: $OLD -> $(cat "$APP_DIR/VERSION")"; exit 0; fi; sleep 1
+done
+echo "Service did not become healthy. Check: journalctl -u lego-tracker -e ; or run: update.sh --rollback" >&2; exit 1

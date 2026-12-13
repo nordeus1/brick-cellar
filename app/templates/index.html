@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block content %}
+<h1>Dashboard</h1>
+<div class="stats">
+<div class="stat"><span class="muted">Sets owned</span><b>{{ n_sets }}</b></div>
+<div class="stat"><span class="muted">Minifigures owned</span><b>{{ n_figs }}</b></div>
+<div class="stat"><span class="muted">Estimated value</span><b>{{ '%.2f'|format(value) }} {{ currency }}</b>
+{% if missing %}<span class="muted">{{ missing }} items without price</span>{% endif %}</div>
+<div class="stat"><span class="muted">Total spent</span><b>{{ '%.2f'|format(spent) }} {{ currency }}</b></div></div>
+{% if catalog == 0 %}<div class="stat">Catalog is empty — {% if syncing.running %}sync running ({{ syncing.step }})… refresh in a minute.{% else %}<button onclick="startSync()">Download catalog now</button>{% endif %}</div>
+{% else %}<p class="muted">Catalog: {{ catalog }} sets · last sync {{ last_sync or 'never' }}</p>{% endif %}
+<h2>Recently added</h2>
+{% if recent %}<div class="grid">{% for it in recent %}
+<div class="card"><div class="img">{% if it.img %}<img src="{{ it.img }}" loading="lazy">{% endif %}</div>
+<div class="body"><div class="name">{{ it.name }}</div><span class="muted">{{ it.item_id }} · {{ it.condition }} ×{{ it.quantity }}</span></div></div>{% endfor %}</div>
+{% else %}<p class="muted">Nothing yet. <a href="/sets"><u>Browse sets</u></a> and press “Add”.</p>{% endif %}
+{% endblock %}

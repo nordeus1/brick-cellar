@@ -1,0 +1,15 @@
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2200)}
+async function api(method,url,body){
+  const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  if(!r.ok){let m=r.statusText;try{m=(await r.json()).detail||m}catch(e){}toast('Error: '+m);throw new Error(m)}
+  return r.json()}
+async function addItem(kind,id,btn){
+  const cond=(btn.closest('.card,.detail')?.querySelector('select.cond')?.value)||'new';
+  const r=await api('POST','/api/collection',{kind,item_id:id,quantity:1,condition:cond});
+  toast('Added — you own '+r.quantity+' ('+cond+')');
+  const b=btn.closest('.card')?.querySelector('.badge');if(b){b.hidden=false;b.textContent='Owned'}}
+async function patchItem(id,body){await api('PATCH','/api/collection/'+id,body);location.reload()}
+async function delItem(id){if(confirm('Remove from collection?')){await api('DELETE','/api/collection/'+id);location.reload()}}
+async function setPrice(id,cur){const v=prompt('Manual price ('+cur+'):');if(v===null||isNaN(parseFloat(v)))return;patchItem(id,{manual_price:parseFloat(v)})}
+async function refreshPrices(){try{const r=await api('POST','/api/prices/refresh');toast('Price refresh started');setTimeout(()=>location.reload(),5000)}catch(e){}}
+async function startSync(){await api('POST','/api/sync');toast('Catalog sync started');setTimeout(()=>location.reload(),3000)}

@@ -1,0 +1,74 @@
+from datetime import datetime
+
+from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .db import Base
+
+
+class Theme(Base):
+    __tablename__ = "themes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String)
+    parent_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class LegoSet(Base):
+    __tablename__ = "sets"
+    set_num: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str] = mapped_column(String, index=True)
+    year: Mapped[int | None] = mapped_column(Integer, index=True)
+    theme_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    num_parts: Mapped[int | None] = mapped_column(Integer)
+    img_url: Mapped[str | None] = mapped_column(String)
+
+
+class Minifig(Base):
+    __tablename__ = "minifigs"
+    fig_num: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str] = mapped_column(String, index=True)
+    num_parts: Mapped[int | None] = mapped_column(Integer)
+    img_url: Mapped[str | None] = mapped_column(String)
+
+
+class SetMinifig(Base):
+    """Which minifigs come in which set (from Rebrickable inventories)."""
+    __tablename__ = "set_minifigs"
+    set_num: Mapped[str] = mapped_column(String, ForeignKey("sets.set_num"), primary_key=True)
+    fig_num: Mapped[str] = mapped_column(String, ForeignKey("minifigs.fig_num"), primary_key=True)
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
+
+
+Index("ix_set_minifigs_fig", SetMinifig.fig_num)
+
+
+class CollectionItem(Base):
+    __tablename__ = "collection"
+    __table_args__ = (UniqueConstraint("kind", "item_id", "condition"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String)  # "set" | "minifig"
+    item_id: Mapped[str] = mapped_column(String)  # set_num or fig_num
+    condition: Mapped[str] = mapped_column(String, default="new")  # "new" | "used"
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
+    purchase_price: Mapped[float | None] = mapped_column(Float)
+    notes: Mapped[str | None] = mapped_column(String)
+    added_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Price(Base):
+    __tablename__ = "prices"
+    __table_args__ = (UniqueConstraint("kind", "item_id", "source", "condition"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String)
+    item_id: Mapped[str] = mapped_column(String, index=True)
+    source: Mapped[str] = mapped_column(String)  # "bricklink" | "manual" | ...
+    condition: Mapped[str] = mapped_column(String)
+    currency: Mapped[str] = mapped_column(String)
+    value: Mapped[float] = mapped_column(Float)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Meta(Base):
+    __tablename__ = "meta"
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[str] = mapped_column(String)

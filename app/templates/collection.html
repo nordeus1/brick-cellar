@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block content %}
+<h1>My collection</h1>
+<p>Estimated value: <b>{{ '%.2f'|format(value) }} {{ currency }}</b>{% if missing %} <span class="muted">({{ missing }} items without price)</span>{% endif %}</p>
+<p><a class="btn ghost" href="/collection">All</a> <a class="btn ghost" href="/collection?kind=set">Sets</a> <a class="btn ghost" href="/collection?kind=minifig">Minifigs</a>
+<a class="btn ghost" href="/api/export.csv">Export CSV</a>
+{% if providers %}<button onclick="refreshPrices()">Refresh prices</button>{% else %}<span class="muted">No price provider configured — see Settings</span>{% endif %}</p>
+{% if not items %}<p class="muted">Empty. Add something from <a href="/sets"><u>Sets</u></a> or <a href="/minifigs"><u>Minifigures</u></a>.</p>{% else %}
+<table><tr><th></th><th>Item</th><th>Cond.</th><th>Qty</th><th>Paid</th><th>Market</th><th></th></tr>
+{% for it in items %}<tr><td>{% if it.img %}<img src="{{ it.img }}" loading="lazy">{% endif %}</td>
+<td>{{ it.name }}<br><span class="muted">{{ it.kind }} {{ it.item_id }}</span></td><td>{{ it.condition }}</td>
+<td><button class="ghost" onclick="patchItem({{ it.id }},{quantity:{{ it.quantity-1 }}})">−</button> {{ it.quantity }} <button class="ghost" onclick="patchItem({{ it.id }},{quantity:{{ it.quantity+1 }}})">+</button></td>
+<td>{{ '%.2f'|format(it.purchase_price) if it.purchase_price is not none else '—' }}</td>
+<td><a href="#" onclick="setPrice({{ it.id }},'{{ currency }}');return false">{{ '%.2f'|format(it.price) if it.price else 'set' }}</a></td>
+<td><button class="ghost" onclick="delItem({{ it.id }})">✕</button></td></tr>{% endfor %}</table>{% endif %}
+{% endblock %}
