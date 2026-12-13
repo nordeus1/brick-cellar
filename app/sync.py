@@ -21,7 +21,7 @@ _lock = threading.Lock()
 
 def _rows(name: str):
     url = f"{config.REBRICKABLE_CDN}/{name}.csv.gz"
-    r = requests.get(url, timeout=120, headers={"User-Agent": "brick-stash"})
+    r = requests.get(url, timeout=120, headers={"User-Agent": "brick-cellar"})
     r.raise_for_status()
     with gzip.open(io.BytesIO(r.content), "rt", encoding="utf-8", newline="") as f:
         yield from csv.DictReader(f)

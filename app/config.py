@@ -1,4 +1,4 @@
-"""Configuration, read from environment (systemd EnvironmentFile=/etc/brick-stash.env)."""
+"""Configuration, read from environment (systemd EnvironmentFile=/etc/brick-cellar.env)."""
 import os
 from pathlib import Path
 

@@ -30,7 +30,7 @@ async def lifespan(app):
     yield
 
 
-app = FastAPI(title="BrickStash", version=config.VERSION, lifespan=lifespan)
+app = FastAPI(title="BrickCellar", version=config.VERSION, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(config.BASE_DIR / "static")), name="static")
 
 
