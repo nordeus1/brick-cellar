@@ -1,37 +1,37 @@
 #!/usr/bin/env bash
-# Update Lego Tracker. Run as root inside the container.
+# Update BrickCellar. Run as root inside the container.
 #   update.sh            app code + pinned python deps (from the repo)
 #   update.sh --deps     also upgrade Python deps to the newest versions allowed by requirements.txt
 #   update.sh --system   also apt upgrade the OS (python, sqlite, ...)
 #   update.sh --all      both
 #   update.sh --rollback restore the previous code + DB backup
 set -euo pipefail
-APP_DIR=/opt/lego-tracker; DATA_DIR=/var/lib/lego-tracker; BACKUPS=$DATA_DIR/backups
+APP_DIR=/opt/brick-cellar; DATA_DIR=/var/lib/brick-cellar; BACKUPS=$DATA_DIR/backups
 [[ $EUID -eq 0 ]] || { echo "Run as root" >&2; exit 1; }
 DEPS=0; SYSTEM=0; ROLLBACK=0
 for a in "$@"; do case $a in --deps) DEPS=1;; --system) SYSTEM=1;; --all) DEPS=1; SYSTEM=1;; --rollback) ROLLBACK=1;;
   *) echo "Unknown option $a"; exit 1;; esac; done
 
 if [[ $ROLLBACK -eq 1 ]]; then
-  last=$(ls -1t "$BACKUPS"/lego-*.db 2>/dev/null | head -1 || true)
+  last=$(ls -1t "$BACKUPS"/bricks-*.db 2>/dev/null | head -1 || true)
   [[ -n $last ]] || { echo "No backup found"; exit 1; }
   prev=$(cat "$BACKUPS/previous_commit" 2>/dev/null || true)
-  systemctl stop lego-tracker
-  cp "$last" "$DATA_DIR/lego.db"; chown lego: "$DATA_DIR/lego.db"
+  systemctl stop brick-cellar
+  cp "$last" "$DATA_DIR/bricks.db"; chown bricks: "$DATA_DIR/bricks.db"
   if [[ -d $APP_DIR.prev ]]; then   # release mode
     rm -rf "$APP_DIR.bad"; mv "$APP_DIR" "$APP_DIR.bad"; mv "$APP_DIR.prev" "$APP_DIR"
     [[ -d $APP_DIR.bad/.venv && ! -d $APP_DIR/.venv ]] && mv "$APP_DIR.bad/.venv" "$APP_DIR/.venv"
     "$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
   fi
   [[ -n $prev ]] && git -C "$APP_DIR" checkout -q "$prev" && "$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
-  systemctl start lego-tracker; echo "Rolled back to ${prev:-current code} + $last"; exit 0
+  systemctl start brick-cellar; echo "Rolled back to ${prev:-current code} + $last"; exit 0
 fi
 
 mkdir -p "$BACKUPS"
 echo ">> Backing up database"
-if [[ -f $DATA_DIR/lego.db ]]; then
-  sqlite3 "$DATA_DIR/lego.db" ".backup '$BACKUPS/lego-$(date +%Y%m%d-%H%M%S).db'"
-  ls -1t "$BACKUPS"/lego-*.db | tail -n +8 | xargs -r rm -f   # keep last 7
+if [[ -f $DATA_DIR/bricks.db ]]; then
+  sqlite3 "$DATA_DIR/bricks.db" ".backup '$BACKUPS/bricks-$(date +%Y%m%d-%H%M%S).db'"
+  ls -1t "$BACKUPS"/bricks-*.db | tail -n +8 | xargs -r rm -f   # keep last 7
 fi
 
 if [[ $SYSTEM -eq 1 ]]; then
@@ -41,10 +41,10 @@ if [[ $SYSTEM -eq 1 ]]; then
 fi
 
 OLD=$(cat "$APP_DIR/VERSION")
-if [[ -f /etc/lego-tracker.repo ]]; then
+if [[ -f /etc/brick-cellar.repo ]]; then
   echo ">> Checking latest GitHub release"
   source "$APP_DIR/scripts/lib-release.sh"
-  NEW=$(cd /tmp && install_release "$(cat /etc/lego-tracker.repo)" "$APP_DIR")
+  NEW=$(cd /tmp && install_release "$(cat /etc/brick-cellar.repo)" "$APP_DIR")
   echo "Installed release $NEW"
 elif [[ -d $APP_DIR/.git ]]; then
   git -C "$APP_DIR" rev-parse HEAD > "$BACKUPS/previous_commit"
@@ -61,9 +61,9 @@ else "$PIP" install -q -r "$APP_DIR/requirements.txt"; fi
 "$PIP" freeze > "$BACKUPS/pip-freeze-$(date +%Y%m%d).txt"
 
 echo ">> Restarting"
-systemctl restart lego-tracker
+systemctl restart brick-cellar
 for i in {1..20}; do
   if curl -fs "http://127.0.0.1:${PORT:-8080}/api/health" >/dev/null; then
     echo "OK: $OLD -> $(cat "$APP_DIR/VERSION")"; exit 0; fi; sleep 1
 done
-echo "Service did not become healthy. Check: journalctl -u lego-tracker -e ; or run: update.sh --rollback" >&2; exit 1
+echo "Service did not become healthy. Check: journalctl -u brick-cellar -e ; or run: update.sh --rollback" >&2; exit 1

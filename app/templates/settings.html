@@ -6,6 +6,6 @@
 <div class="stat"><h3>Integrations</h3><ul>
 <li>Rebrickable API key: {{ 'configured' if rb_key else 'not set (optional; used for BrickLink ID mapping of minifigs)' }}</li>
 {% for n,ok in providers %}<li>Price provider <b>{{ n }}</b>: {{ 'configured' if ok else 'not configured' }}</li>{% endfor %}</ul>
-<p class="muted">Keys are set in <code>/etc/lego-tracker.env</code>, then <code>systemctl restart lego-tracker</code>.</p></div>
+<p class="muted">Keys are set in <code>/etc/brick-cellar.env</code>, then <code>systemctl restart brick-cellar</code>.</p></div>
 <p class="muted">Version {{ version }} · data dir {{ data_dir }}</p>
 {% endblock %}

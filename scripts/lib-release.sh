@@ -2,7 +2,7 @@
 # Shared helpers: download + verify the latest GitHub release tarball. Source this file.
 # Private repos need a read-only token; it is kept in a root-only file and passed to curl via stdin
 # (never on a command line or in the environment).
-TOKEN_FILE=/etc/lego-tracker.token
+TOKEN_FILE=/etc/brick-cellar.token
 
 _curl() {  # _curl <curl args...>; adds auth header if a token file exists
   if [[ -s $TOKEN_FILE ]]; then
