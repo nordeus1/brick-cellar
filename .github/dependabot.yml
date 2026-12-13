@@ -1,0 +1,12 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions   # keeps pinned action SHAs current
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: pip              # requirements.txt
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      python-deps: { patterns: ["*"] }
