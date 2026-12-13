@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Install Lego Tracker inside a Debian/Ubuntu LXC (or any systemd host). Run as root.
-#   REPO_URL=https://github.com/you/lego-tracker.git ./install.sh
+#   REPO_URL=git@github.com:nordeus1/lego-tracker.git ./install.sh   (private repo: prints a deploy key to add)
+#   REPO_URL=https://github.com/you/lego-tracker.git ./install.sh    (public repo)
 #   ./install.sh --local      # use the checkout this script lives in
 set -euo pipefail
 
@@ -18,10 +19,30 @@ LOCAL=0; [[ "${1:-}" == "--local" ]] && LOCAL=1
 export DEBIAN_FRONTEND=noninteractive
 echo ">> Installing system packages"
 apt-get update -qq
-apt-get install -y -qq python3 python3-venv python3-pip git curl ca-certificates rsync sqlite3
+apt-get install -y -qq python3 python3-venv python3-pip git curl ca-certificates rsync sqlite3 openssh-client
 
 id "$APP_USER" &>/dev/null || useradd --system --home "$DATA_DIR" --shell /usr/sbin/nologin "$APP_USER"
 mkdir -p "$APP_DIR" "$DATA_DIR"
+
+# Private repo over SSH: create a read-only deploy key (no token stored anywhere).
+if [[ "${REPO_URL:-}" == git@* || "${REPO_URL:-}" == ssh://* ]]; then
+  KEY=/root/.ssh/lego_deploy
+  mkdir -p /root/.ssh && chmod 700 /root/.ssh
+  [[ -f $KEY ]] || ssh-keygen -q -t ed25519 -N "" -C "lego-tracker@$(hostname)" -f "$KEY"
+  grep -q "lego_deploy" /root/.ssh/config 2>/dev/null || cat >> /root/.ssh/config <<SSHCFG
+Host github.com
+  IdentityFile $KEY
+  IdentitiesOnly yes
+  StrictHostKeyChecking accept-new
+SSHCFG
+  chmod 600 /root/.ssh/config
+  until ssh -o BatchMode=yes -T git@github.com 2>&1 | grep -q "successfully authenticated"; do
+    echo; echo "Add this as a READ-ONLY deploy key (repo -> Settings -> Deploy keys; leave 'Allow write access' off):"
+    echo; cat "$KEY.pub"; echo
+    [[ -t 0 ]] || { echo "Non-interactive: add the key above and re-run." >&2; exit 1; }
+    read -r -p "Press Enter once the key is added... "
+  done
+fi
 
 echo ">> Fetching application"
 if [[ $LOCAL -eq 1 ]]; then

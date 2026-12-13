@@ -10,8 +10,9 @@ Self-hosted LEGO collection tracker: searchable set and minifigure catalog (Rebr
 ## Install on Proxmox
 On the Proxmox host (creates the LXC and installs everything):
 ```bash
-REPO_URL=https://github.com/nordeus1/lego-tracker.git bash scripts/proxmox-lxc.sh
+REPO_URL=git@github.com:nordeus1/lego-tracker.git bash scripts/proxmox-lxc.sh
 ```
+For a private repo use the SSH URL: the script generates an ed25519 key inside the container, prints the public key, and waits while you add it as a **read-only deploy key** (repo → Settings → Deploy keys). The private key never leaves the container and no token is stored. `update.sh` reuses it. For a public repo use the https URL.
 Or inside any existing Debian/Ubuntu container: `REPO_URL=... scripts/install.sh` (or `scripts/install.sh --local` from a checkout).
 Open `http://<container-ip>:8080`. The catalog (themes, sets, minifigs, set contents) downloads automatically on first start.
 
