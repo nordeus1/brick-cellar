@@ -13,7 +13,7 @@ class Theme(Base):
     parent_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
-class LegoSet(Base):
+class BrickSet(Base):
     __tablename__ = "sets"
     set_num: Mapped[str] = mapped_column(String, primary_key=True)
     name: Mapped[str] = mapped_column(String, index=True)

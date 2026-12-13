@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Install Lego Tracker inside a Debian/Ubuntu LXC (or any systemd host). Run as root.
+# Install Bricks Vault inside a Debian/Ubuntu LXC (or any systemd host). Run as root.
 #   REPO=nordeus1/bricks-vault ./install.sh   (recommended: latest GitHub release tarball)
 #   REPO_URL=git@github.com:nordeus1/bricks-vault.git ./install.sh   (private repo: prints a deploy key to add)
-#   REPO_URL=https://github.com/you/lego-tracker.git ./install.sh    (public repo)
+#   REPO_URL=https://github.com/you/bricks-vault.git ./install.sh    (public repo)
 #   ./install.sh --local      # use the checkout this script lives in
 set -euo pipefail
 
-APP_USER=lego
-APP_DIR=/opt/lego-tracker
-DATA_DIR=/var/lib/lego-tracker
-ENV_FILE=/etc/lego-tracker.env
+APP_USER=bricks
+APP_DIR=/opt/bricks-vault
+DATA_DIR=/var/lib/bricks-vault
+ENV_FILE=/etc/bricks-vault.env
 BRANCH="${BRANCH:-main}"
 PORT="${PORT:-8080}"
 
@@ -28,10 +28,10 @@ mkdir -p "$APP_DIR" "$DATA_DIR"
 
 # Private repo over SSH: create a read-only deploy key (no token stored anywhere).
 if [[ -z $REPO && ( "${REPO_URL:-}" == git@* || "${REPO_URL:-}" == ssh://* ) ]]; then
-  KEY=/root/.ssh/lego_deploy
+  KEY=/root/.ssh/bricks_deploy
   mkdir -p /root/.ssh && chmod 700 /root/.ssh
-  [[ -f $KEY ]] || ssh-keygen -q -t ed25519 -N "" -C "lego-tracker@$(hostname)" -f "$KEY"
-  grep -q "lego_deploy" /root/.ssh/config 2>/dev/null || cat >> /root/.ssh/config <<SSHCFG
+  [[ -f $KEY ]] || ssh-keygen -q -t ed25519 -N "" -C "bricks-vault@$(hostname)" -f "$KEY"
+  grep -q "bricks_deploy" /root/.ssh/config 2>/dev/null || cat >> /root/.ssh/config <<SSHCFG
 Host github.com
   IdentityFile $KEY
   IdentitiesOnly yes
@@ -51,7 +51,7 @@ if [[ -n $REPO && $LOCAL -eq 0 ]]; then
   # shellcheck source=lib-release.sh
   source "$(dirname "${BASH_SOURCE[0]}")/lib-release.sh"
   TAG=$(install_release "$REPO" "$APP_DIR"); echo "Installed release $TAG"
-  echo "$REPO" > /etc/lego-tracker.repo
+  echo "$REPO" > /etc/bricks-vault.repo
 elif [[ $LOCAL -eq 1 ]]; then
   SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   rsync -a --delete --exclude data --exclude .venv --exclude .git "$SRC"/ "$APP_DIR"/
@@ -67,8 +67,8 @@ python3 -m venv "$APP_DIR/.venv"
 
 if [[ ! -f $ENV_FILE ]]; then
   cat > "$ENV_FILE" <<ENV
-LEGO_DATA_DIR=$DATA_DIR
-LEGO_CURRENCY=EUR
+BRICKS_DATA_DIR=$DATA_DIR
+BRICKS_CURRENCY=EUR
 # Optional integrations (leave empty to disable)
 REBRICKABLE_API_KEY=
 BRICKLINK_CONSUMER_KEY=
@@ -80,9 +80,9 @@ ENV
 fi
 chown -R "$APP_USER": "$DATA_DIR"; chown -R root:root "$APP_DIR"; chmod -R go+rX "$APP_DIR"
 
-cat > /etc/systemd/system/lego-tracker.service <<UNIT
+cat > /etc/systemd/system/bricks-vault.service <<UNIT
 [Unit]
-Description=Lego Tracker
+Description=Bricks Vault
 After=network-online.target
 Wants=network-online.target
 
@@ -100,10 +100,10 @@ ReadWritePaths=$DATA_DIR
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
-systemctl enable --now lego-tracker
+systemctl enable --now bricks-vault
 
 IP=$(hostname -I | awk '{print $1}')
 echo
-echo "Lego Tracker installed: http://$IP:$PORT"
+echo "Bricks Vault installed: http://$IP:$PORT"
 echo "The catalog downloads in the background on first start (a few minutes)."
 echo "Config: $ENV_FILE   Update: $APP_DIR/scripts/update.sh"

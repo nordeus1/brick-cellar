@@ -1,17 +1,17 @@
 import os, tempfile
-os.environ["LEGO_DATA_DIR"] = tempfile.mkdtemp()
-os.environ["LEGO_SYNC_ON_START"] = "0"
+os.environ["BRICKS_DATA_DIR"] = tempfile.mkdtemp()
+os.environ["BRICKS_SYNC_ON_START"] = "0"
 
 from fastapi.testclient import TestClient  # noqa: E402
 from app.main import app  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
-from app.models import LegoSet, Minifig, SetMinifig, Theme  # noqa: E402
+from app.models import BrickSet, Minifig, SetMinifig, Theme  # noqa: E402
 
 
 def seed():
     with SessionLocal() as db:
         db.add_all([Theme(id=1, name="Star Wars"),
-                    LegoSet(set_num="75192-1", name="Millennium Falcon", year=2017, theme_id=1, num_parts=7541),
+                    BrickSet(set_num="75192-1", name="Millennium Falcon", year=2017, theme_id=1, num_parts=7541),
                     Minifig(fig_num="fig-000001", name="Han Solo", num_parts=4)])
         db.commit()
         db.add(SetMinifig(set_num="75192-1", fig_num="fig-000001", quantity=1))

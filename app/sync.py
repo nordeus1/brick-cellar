@@ -12,7 +12,7 @@ from sqlalchemy.dialects.sqlite import insert
 
 from . import config
 from .db import SessionLocal
-from .models import LegoSet, Meta, Minifig, SetMinifig, Theme
+from .models import BrickSet, Meta, Minifig, SetMinifig, Theme
 
 log = logging.getLogger("sync")
 status = {"running": False, "step": "", "error": None}
@@ -21,7 +21,7 @@ _lock = threading.Lock()
 
 def _rows(name: str):
     url = f"{config.REBRICKABLE_CDN}/{name}.csv.gz"
-    r = requests.get(url, timeout=120, headers={"User-Agent": "lego-tracker"})
+    r = requests.get(url, timeout=120, headers={"User-Agent": "bricks-vault"})
     r.raise_for_status()
     with gzip.open(io.BytesIO(r.content), "rt", encoding="utf-8", newline="") as f:
         yield from csv.DictReader(f)
@@ -50,7 +50,7 @@ def sync_themes(db):
 
 
 def sync_sets(db):
-    _upsert(db, LegoSet, [{"set_num": r["set_num"], "name": r["name"], "year": _int(r["year"]),
+    _upsert(db, BrickSet, [{"set_num": r["set_num"], "name": r["name"], "year": _int(r["year"]),
                            "theme_id": _int(r["theme_id"]), "num_parts": _int(r["num_parts"]),
                            "img_url": r.get("img_url") or None} for r in _rows("sets")], ["set_num"])
 
@@ -68,7 +68,7 @@ def sync_set_minifigs(db):
         if r["set_num"] not in latest or v > latest[r["set_num"]][0]:
             latest[r["set_num"]] = (v, inv)
     inv_to_set = {inv: s for s, (_, inv) in latest.items()}
-    known_sets = {s for (s,) in db.query(LegoSet.set_num)}
+    known_sets = {s for (s,) in db.query(BrickSet.set_num)}
     known_figs = {f for (f,) in db.query(Minifig.fig_num)}
     agg: dict[tuple[str, str], int] = {}
     for r in _rows("inventory_minifigs"):

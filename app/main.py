@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from . import config, prices, sync
 from .db import SessionLocal, get_db, init_db
-from .models import CollectionItem, LegoSet, Meta, Minifig, Price, SetMinifig, Theme
+from .models import CollectionItem, BrickSet, Meta, Minifig, Price, SetMinifig, Theme
 
 PAGE = 48
 templates = Jinja2Templates(directory=str(config.BASE_DIR / "templates"))
@@ -24,13 +24,13 @@ templates.env.globals.update(version=config.VERSION, currency=config.CURRENCY)
 async def lifespan(app):
     init_db()
     with SessionLocal() as db:
-        empty = db.query(LegoSet).first() is None
+        empty = db.query(BrickSet).first() is None
     if empty and config.SYNC_ON_START:
         sync.start_sync_thread()
     yield
 
 
-app = FastAPI(title="Lego Tracker", version=config.VERSION, lifespan=lifespan)
+app = FastAPI(title="Bricks Vault", version=config.VERSION, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(config.BASE_DIR / "static")), name="static")
 
 
@@ -66,12 +66,12 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     recent = db.query(CollectionItem).order_by(CollectionItem.added_at.desc()).limit(8).all()
     return templates.TemplateResponse(request, "index.html", dict(
         n_sets=n_sets, n_figs=n_figs, value=value, missing=missing, spent=round(spent or 0, 2),
-        recent=[enrich(db, c) for c in recent], catalog=db.query(LegoSet).count(),
+        recent=[enrich(db, c) for c in recent], catalog=db.query(BrickSet).count(),
         last_sync=meta(db, "last_sync"), syncing=sync.status))
 
 
 def enrich(db, c):
-    m = db.get(LegoSet, c.item_id) if c.kind == "set" else db.get(Minifig, c.item_id)
+    m = db.get(BrickSet, c.item_id) if c.kind == "set" else db.get(Minifig, c.item_id)
     return {"id": c.id, "kind": c.kind, "item_id": c.item_id, "name": m.name if m else c.item_id,
             "img": m.img_url if m else None, "condition": c.condition, "quantity": c.quantity,
             "purchase_price": c.purchase_price, "notes": c.notes,
@@ -81,13 +81,13 @@ def enrich(db, c):
 @app.get("/sets", response_class=HTMLResponse)
 def sets_page(request: Request, q: str = "", theme: int | None = None, page: int = 1,
               db: Session = Depends(get_db)):
-    qs = db.query(LegoSet)
+    qs = db.query(BrickSet)
     if q:
-        qs = qs.filter(or_(LegoSet.name.ilike(f"%{q}%"), LegoSet.set_num.ilike(f"{q}%")))
+        qs = qs.filter(or_(BrickSet.name.ilike(f"%{q}%"), BrickSet.set_num.ilike(f"{q}%")))
     if theme:
-        qs = qs.filter(LegoSet.theme_id == theme)
+        qs = qs.filter(BrickSet.theme_id == theme)
     total = qs.count()
-    items = qs.order_by(LegoSet.year.desc(), LegoSet.name).offset((page - 1) * PAGE).limit(PAGE).all()
+    items = qs.order_by(BrickSet.year.desc(), BrickSet.name).offset((page - 1) * PAGE).limit(PAGE).all()
     themes = db.query(Theme).order_by(Theme.name).all()
     return templates.TemplateResponse(request, "catalog.html", dict(
         kind="set", title="Sets", items=[{"id": s.set_num, "name": s.name, "img": s.img_url,
@@ -110,7 +110,7 @@ def minifigs_page(request: Request, q: str = "", page: int = 1, db: Session = De
 
 @app.get("/sets/{set_num}", response_class=HTMLResponse)
 def set_detail(request: Request, set_num: str, db: Session = Depends(get_db)):
-    s = db.get(LegoSet, set_num)
+    s = db.get(BrickSet, set_num)
     if not s:
         raise HTTPException(404, "Set not found")
     figs = (db.query(Minifig, SetMinifig.quantity).join(SetMinifig, SetMinifig.fig_num == Minifig.fig_num)
@@ -161,7 +161,7 @@ class UpdateItem(BaseModel):
 
 @app.post("/api/collection")
 def add_item(body: AddItem, db: Session = Depends(get_db)):
-    exists = db.get(LegoSet, body.item_id) if body.kind == "set" else db.get(Minifig, body.item_id)
+    exists = db.get(BrickSet, body.item_id) if body.kind == "set" else db.get(Minifig, body.item_id)
     if not exists:
         raise HTTPException(404, "Unknown catalog item")
     row = db.query(CollectionItem).filter_by(kind=body.kind, item_id=body.item_id, condition=body.condition).first()
@@ -248,4 +248,4 @@ def export_csv(db: Session = Depends(get_db)):
         w.writerow([e["kind"], e["item_id"], e["name"], e["condition"], e["quantity"],
                     e["purchase_price"], e["price"], e["notes"] or ""])
     return Response(buf.getvalue(), media_type="text/csv",
-                    headers={"Content-Disposition": "attachment; filename=lego-collection.csv"})
+                    headers={"Content-Disposition": "attachment; filename=bricks-collection.csv"})

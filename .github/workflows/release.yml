@@ -27,6 +27,6 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           T="${{ steps.check.outputs.tag }}"
-          git archive --format=tar.gz --prefix=lego-tracker/ -o "lego-tracker-$T.tar.gz" HEAD
-          sha256sum "lego-tracker-$T.tar.gz" > "lego-tracker-$T.tar.gz.sha256"
-          gh release create "$T" lego-tracker-*.tar.gz* --target "$GITHUB_SHA" --generate-notes --title "$T"
+          git archive --format=tar.gz --prefix=bricks-vault/ -o "bricks-vault-$T.tar.gz" HEAD
+          sha256sum "bricks-vault-$T.tar.gz" > "bricks-vault-$T.tar.gz.sha256"
+          gh release create "$T" bricks-vault-*.tar.gz* --target "$GITHUB_SHA" --generate-notes --title "$T"
