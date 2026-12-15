@@ -59,7 +59,7 @@ def img_attrs(url: str | None, num: str) -> Markup:
 
 templates.env.filters["short_num"] = short_num
 templates.env.globals.update(version=config.VERSION, currency=config.CURRENCY, img_src=img_src, img_attrs=img_attrs,
-                            login_on=auth.enabled, money=fx.money, display_cur=fx.display_currency,
+                            login_on=auth.enabled, money=fx.money, rate_note=fx.rate_note, display_cur=fx.display_currency,
                             currency_options=fx.options, rate_date=fx.rate_date, short=short_num)
 
 

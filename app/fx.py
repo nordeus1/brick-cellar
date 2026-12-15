@@ -6,6 +6,7 @@ from contextvars import ContextVar
 import time
 
 import requests
+from markupsafe import Markup
 
 from . import config
 from .db import SessionLocal
@@ -91,8 +92,18 @@ def options() -> list[str]:
     return out
 
 
-def money(value, src: str | None = None) -> str:
-    """Format `value` (in currency `src`, default the base currency) in the display currency."""
+def rate_note(src: str, dst: str) -> str:
+    """'1 EUR = 4.2650 PLN · NBP table of 2026-12-14' (empty if no rate is known)."""
+    r = rates()
+    if not r or src not in r or dst not in r or src == dst:
+        return ""
+    day = r.get("_date", "")
+    return f"1 {src} = {r[src] / r[dst]:.4f} {dst} · NBP{' table of ' + day if day else ''}"
+
+
+def money(value, src: str | None = None):
+    """Format `value` (in currency `src`, default the base currency) in the display currency.
+    A converted amount carries a tooltip with the original amount and the NBP rate used."""
     if value is None:
         return "—"
     src = src or config.CURRENCY
@@ -100,4 +111,7 @@ def money(value, src: str | None = None) -> str:
     conv = convert(value, src, dst)
     if conv is None:          # no rate available: show the original rather than a wrong number
         return f"{value:,.2f} {src}"
-    return f"{conv:,.2f} {dst}"
+    if src == dst:
+        return f"{conv:,.2f} {dst}"
+    tip = f"{value:,.2f} {src} → {conv:,.2f} {dst} ({rate_note(src, dst)})"
+    return Markup('<span class="fx" title="{}">{:,.2f} {}</span>').format(tip, conv, dst)
