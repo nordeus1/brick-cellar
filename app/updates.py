@@ -7,7 +7,7 @@ import requests
 
 from . import config
 
-TTL = 6 * 3600
+TTL = 3600
 _lock = threading.Lock()
 _cache: dict = {"at": 0.0, "data": None}
 

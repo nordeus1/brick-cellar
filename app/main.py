@@ -905,8 +905,8 @@ def metrics(request: Request, db: Session = Depends(get_db)):
 
 
 @app.get("/api/update-check")
-def update_check():
-    return updates.check()
+def update_check(refresh: int = 0):
+    return updates.check(force=bool(refresh))
 
 
 @app.post("/api/diagnostics")

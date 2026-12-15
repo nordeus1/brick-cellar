@@ -117,3 +117,20 @@ def test_update_compare_and_job_failure_alert(monkeypatch):
         alerts.job_ok("unit")
         with SessionLocal() as db:
             assert {j["job"]: j for j in alerts.job_states(db)}["unit"]["error"] is None
+
+
+def test_update_check_refresh_param_bypasses_cache(monkeypatch):
+    from app import updates
+    calls = []
+
+    class R:
+        def raise_for_status(self): pass
+        def json(self): return {"tag_name": f"v0.9.{len(calls)}", "html_url": "u"}
+    monkeypatch.setattr(updates.requests, "get", lambda *a, **k: calls.append(1) or R())
+    updates._cache.update(at=0.0, data=None)
+    with TestClient(app) as c:
+        assert c.get("/api/update-check").json()["latest"] == "0.9.1"
+        assert c.get("/api/update-check").json()["latest"] == "0.9.1"      # cached
+        d = c.get("/api/update-check?refresh=1").json()
+        assert d["latest"] == "0.9.2" and d["available"] is True
+    updates._cache.update(at=0.0, data=None)

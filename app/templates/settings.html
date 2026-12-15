@@ -62,7 +62,7 @@
 <table id="diag" hidden><thead><tr><th>Service</th><th>Result</th><th>Time</th><th>Details</th></tr></thead><tbody></tbody></table></section>
 
 <section class="sec" id="updates"><h2>Updates &amp; alerts</h2>
-<p>Running <b>{{ version }}</b>. <span id="updinfo" class="muted">checking for a newer release…</span></p>
+<p>Running <b>{{ version }}</b>. <span id="updinfo" class="muted">checking for a newer release…</span> <button class="ghost" onclick="checkUpdate(true)">Check now</button></p>
 <p>Update command (Proxmox host): <code>pct exec 103 -- bash /opt/brick-cellar/scripts/update.sh --all</code></p>
 <p>Failure alerts: {% if alerts_on %}<span class="pill ok">on</span>{% else %}<span class="pill warn">off</span> set <code>BRICKS_ALERT_URL</code> (an ntfy topic URL or any webhook) in <code>/etc/brick-cellar.env</code> and restart the service{% endif %}.</p>
 <p>Metrics for Prometheus: <code>/metrics</code>{% if login_enabled %} (login is on, so send <code>Authorization: Bearer $BRICKS_METRICS_TOKEN</code>){% endif %}. Health check: <code>/api/health</code>.</p>
