@@ -114,3 +114,4 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .card a.name{display:block}
 
 .fx{border-bottom:1px dotted var(--muted);cursor:help}.fxnote{font-size:12px;color:var(--nav-fg);opacity:.8;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.chips .btn{padding:3px 10px;font-size:13px}

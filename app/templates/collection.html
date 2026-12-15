@@ -8,10 +8,12 @@
 <div class="bar2">
 {% set tab = kind or 'all' %}{% include '_coltabs.html' %}
 <input id="cfilter" type="search" placeholder="Filter by name or number…" oninput="filterCollection(this.value)">
-<form method="get" style="display:inline">{% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+<form method="get" style="display:inline">{% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}{% if theme %}<input type="hidden" name="theme" value="{{ theme }}">{% endif %}
 <select name="sort" onchange="this.form.submit()"><option value="added" {{ 'selected' if sort=='added' }}>Newest first</option><option value="year" {{ 'selected' if sort=='year' }}>Release year</option><option value="series" {{ 'selected' if sort=='series' }}>Series (grouped)</option><option value="name" {{ 'selected' if sort=='name' }}>Name</option><option value="value" {{ 'selected' if sort=='value' }}>Value</option></select></form>
 <a class="btn ghost" href="/api/export.csv">Export CSV</a>
 {% if providers %}<button onclick="refreshPrices()">Refresh prices</button>{% endif %}</div>
+{% if theme_chips|length > 1 or theme %}<p class="chips" aria-label="Filter by series or theme"><a class="btn {{ '' if not theme else 'ghost' }}" href="/collection?{{ qs({'kind': kind, 'sort': sort}) }}">All themes</a>
+{% for name, n in theme_chips %}<a class="btn {{ '' if theme==name else 'ghost' }}" href="/collection?{{ qs({'kind': kind, 'sort': sort, 'theme': name}) }}">{{ name }} <span class="badge">{{ n }}</span></a> {% endfor %}</p>{% endif %}
 {% if not items %}<p class="muted">Empty. Add something from <a href="/sets"><u>Sets</u></a> or <a href="/minifigs"><u>Minifigures</u></a>.</p>{% endif %}
 
 {% macro controls(it) %}<span class="qty"><button class="ghost" title="One less" onclick="patchItem({{ it.id }},{quantity:{{ it.quantity-1 }}})">−</button><b>{{ it.quantity }}</b><button class="ghost" title="One more" onclick="patchItem({{ it.id }},{quantity:{{ it.quantity+1 }}})">+</button></span>
@@ -20,7 +22,7 @@
 {% set sets = items|selectattr('kind','equalto','set')|list %}{% set figs = items|selectattr('kind','equalto','minifig')|list %}
 {% if sets %}<h2>Sets <span class="muted" style="font-size:15px">{{ sets|length }} entries</span></h2>
 <div class="cgrid">{% for it in sets %}
-{% if it.series is defined and (loop.first or sets[loop.index0-1].series != it.series) %}<h3 class="grp" style="grid-column:1/-1;margin:.8em 0 0">{{ it.series }}</h3>{% endif %}
+{% if sort=='series' and (loop.first or sets[loop.index0-1].series != it.series) %}<h3 class="grp" style="grid-column:1/-1;margin:.8em 0 0">{{ it.series }}</h3>{% endif %}
 <div class="citem card" data-search="{{ (it.name ~ ' ' ~ it.item_id)|lower }}">
 <a href="/sets/{{ it.item_id }}" class="cimg"><img {{ img_attrs(it.img, it.item_id) }} loading="lazy" alt=""></a>
 <div class="body"><a class="name" href="/sets/{{ it.item_id }}">{{ it.name }}</a>
@@ -33,7 +35,7 @@
 
 {% if figs %}<h2>Minifigures <span class="muted" style="font-size:15px">{{ figs|length }} entries</span></h2>
 <div class="cgrid small">{% for it in figs %}
-{% if it.series is defined and (loop.first or figs[loop.index0-1].series != it.series) %}<h3 class="grp" style="grid-column:1/-1;margin:.8em 0 0">{{ it.series }}</h3>{% endif %}
+{% if sort=='series' and (loop.first or figs[loop.index0-1].series != it.series) %}<h3 class="grp" style="grid-column:1/-1;margin:.8em 0 0">{{ it.series }}</h3>{% endif %}
 <div class="citem card" data-search="{{ (it.name ~ ' ' ~ it.item_id)|lower }}">
 <a href="/minifigs/{{ it.item_id }}" class="cimg"><img {{ img_attrs(it.img, it.item_id) }} loading="lazy" alt=""></a>
 <div class="body"><a class="name" href="/minifigs/{{ it.item_id }}" title="{{ it.name }}">{{ it.name }}</a>
