@@ -1,10 +1,13 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}BrickCellar{% endblock %}</title><link rel="stylesheet" href="/static/style.css"></head><body>
+<title>{% block title %}BrickCellar{% endblock %}</title><link rel="stylesheet" href="/static/style.css">
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#e3000b">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"></head><body>
 <nav><span class="brand">BrickCellar</span>
 {% set p = request.url.path %}
 <a class="l {{ 'active' if p=='/' }}" href="/">Dashboard</a>
 <a class="l {{ 'active' if p.startswith('/sets') }}" href="/sets">Sets</a>
 <a class="l {{ 'active' if p.startswith('/minifigs') }}" href="/minifigs">Minifigures</a>
 <a class="l {{ 'active' if p.startswith('/collection') }}" href="/collection">My collection</a>
-<a class="l {{ 'active' if p.startswith('/settings') }}" href="/settings">Settings</a></nav>
+<a class="l {{ 'active' if p.startswith('/settings') }}" href="/settings">Settings</a>
+{% if login_on() %}<form method="post" action="/logout" style="margin-left:auto"><button class="ghost" style="color:#fff;border-color:rgba(255,255,255,.5)">Sign out</button></form>{% endif %}</nav>
 <main>{% block content %}{% endblock %}</main><div id="toast"></div><script src="/static/app.js"></script></body></html>

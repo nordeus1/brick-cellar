@@ -20,3 +20,15 @@ BRICKLINK = {
     "token_secret": os.getenv("BRICKLINK_TOKEN_SECRET", ""),
 }
 SYNC_ON_START = os.getenv("BRICKS_SYNC_ON_START", "1") == "1"
+
+# Login: set BRICKS_PASSWORD to require it. Empty = no login (LAN-only setups).
+PASSWORD = os.getenv("BRICKS_PASSWORD", "")
+SECRET_KEY = os.getenv("BRICKS_SECRET_KEY", "")   # signs the session cookie; derived from the password if empty
+SESSION_DAYS = int(os.getenv("BRICKS_SESSION_DAYS", "30"))
+
+# Background jobs (run inside the app process, checked every 30 minutes)
+SCHEDULER = os.getenv("BRICKS_SCHEDULER", "1") == "1"
+AUTO_SYNC_DAYS = int(os.getenv("BRICKS_AUTO_SYNC_DAYS", "7"))      # 0 = off
+AUTO_BACKUP = os.getenv("BRICKS_AUTO_BACKUP", "1") == "1"
+BACKUP_KEEP = int(os.getenv("BRICKS_BACKUP_KEEP", "7"))
+BACKUP_DIR = DATA_DIR / "backups"

@@ -30,3 +30,7 @@ td img{width:56px;height:42px;object-fit:contain;background:#fff;border-radius:4
 #toast.on{opacity:1}
 .detail{display:grid;grid-template-columns:minmax(240px,420px) 1fr;gap:24px}@media(max-width:700px){.detail{grid-template-columns:1fr}}
 .ph{color:var(--muted);font-size:12px}
+
+.tablewrap{overflow-x:auto}
+@media(max-width:600px){main{padding:12px}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+nav{padding:8px 10px;gap:2px}nav .brand{margin-right:6px}nav a.l{padding:6px 8px}.stat b{font-size:22px}td,th{padding:6px}}

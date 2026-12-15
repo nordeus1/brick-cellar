@@ -1,6 +1,7 @@
 import os, tempfile
 os.environ["BRICKS_DATA_DIR"] = tempfile.mkdtemp()
 os.environ["BRICKS_SYNC_ON_START"] = "0"
+os.environ["BRICKS_SCHEDULER"] = "0"
 
 from fastapi.testclient import TestClient  # noqa: E402
 from app.main import app  # noqa: E402

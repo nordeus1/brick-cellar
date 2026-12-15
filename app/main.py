@@ -1,11 +1,14 @@
 import csv
-from datetime import date
 import io
+import shutil
+import tempfile
 import threading
+from datetime import date, datetime
+from pathlib import Path
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
@@ -13,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from . import config, prices, sync
+from . import auth, backup, config, prices, scheduler, sync
 from .db import SessionLocal, get_db, init_db
 from .models import CollectionItem, BrickSet, Meta, Minifig, Price, SetMinifig, Theme
 
@@ -50,7 +53,8 @@ def img_attrs(url: str | None, num: str) -> Markup:
 
 
 templates.env.filters["short_num"] = short_num
-templates.env.globals.update(version=config.VERSION, currency=config.CURRENCY, img_src=img_src, img_attrs=img_attrs)
+templates.env.globals.update(version=config.VERSION, currency=config.CURRENCY, img_src=img_src, img_attrs=img_attrs,
+                            login_on=auth.enabled)
 
 
 @asynccontextmanager
@@ -60,10 +64,12 @@ async def lifespan(app):
         empty = db.query(BrickSet).first() is None
     if empty and config.SYNC_ON_START:
         sync.start_sync_thread()
+    scheduler.start()
     yield
 
 
 app = FastAPI(title="BrickCellar", version=config.VERSION, lifespan=lifespan)
+app.add_middleware(auth.AuthMiddleware)
 app.mount("/static", StaticFiles(directory=str(config.BASE_DIR / "static")), name="static")
 
 
@@ -189,6 +195,8 @@ def collection_page(request: Request, kind: str = "", db: Session = Depends(get_
 def settings_page(request: Request, db: Session = Depends(get_db)):
     return templates.TemplateResponse(request, "settings.html", dict(
         last_sync=meta(db, "last_sync"), syncing=sync.status, rb_key=bool(config.REBRICKABLE_API_KEY),
+        login_enabled=auth.enabled(), backups=backup.list_backups(), auto_backup=config.AUTO_BACKUP,
+        auto_sync_days=config.AUTO_SYNC_DAYS, last_backup=meta(db, "last_backup"),
         providers=[(p.name, p.configured()) for p in prices.PROVIDERS], data_dir=str(config.DATA_DIR)))
 
 
@@ -282,6 +290,71 @@ def trigger_sync():
 @app.get("/api/sync/status")
 def sync_status():
     return sync.status
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, next: str = "/", error: str = ""):
+    return templates.TemplateResponse(request, "login.html", dict(next=auth.safe_next(next), error=error))
+
+
+@app.post("/login")
+async def login(request: Request):
+    form = await request.form()
+    ip = request.client.host if request.client else "?"
+    nxt = auth.safe_next(str(form.get("next", "/")))
+    if auth.throttled(ip):
+        return templates.TemplateResponse(request, "login.html", dict(next=nxt, error="Too many attempts, wait a few minutes."), status_code=429)
+    if not auth.enabled() or auth.check_password(str(form.get("password", ""))):
+        resp = RedirectResponse(nxt, status_code=303)
+        secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+        resp.set_cookie(auth.COOKIE, auth.make_token(), max_age=config.SESSION_DAYS * 86400,
+                        httponly=True, samesite="lax", secure=secure)
+        return resp
+    auth.record_failure(ip)
+    return templates.TemplateResponse(request, "login.html", dict(next=nxt, error="Wrong password."), status_code=401)
+
+
+@app.post("/logout")
+def logout():
+    resp = RedirectResponse("/login", status_code=303)
+    resp.delete_cookie(auth.COOKIE)
+    return resp
+
+
+@app.get("/api/backup")
+def download_backup(background: BackgroundTasks):
+    """Download a consistent copy of the database."""
+    tmp = Path(tempfile.mkdtemp()) / f"bricks-backup-{datetime.now():%Y%m%d-%H%M}.db"
+    try:
+        backup.make_backup(tmp)
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
+    background.add_task(shutil.rmtree, tmp.parent, True)
+    return FileResponse(tmp, media_type="application/octet-stream", filename=tmp.name)
+
+
+@app.post("/api/backup/now")
+def backup_now():
+    path = backup.make_backup(config.BACKUP_DIR / f"bricks-manual-{datetime.now():%Y%m%d-%H%M%S}.db")
+    return {"saved": path.name}
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return JSONResponse({
+        "name": "BrickCellar", "short_name": "BrickCellar", "start_url": "/", "scope": "/",
+        "display": "standalone", "background_color": "#12151c", "theme_color": "#e3000b",
+        "description": "Self-hosted brick collection tracker",
+        "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                  {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                  {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+    }, media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(config.BASE_DIR / "static" / "sw.js", media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/health")

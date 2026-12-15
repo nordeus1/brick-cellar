@@ -19,3 +19,6 @@ function imgFail(el){
   if(alts.length){el.dataset.alt=alts.slice(1).join('|');el.src=alts[0];return}
   el.onerror=null;
   const ph=document.createElement('span');ph.className='ph';ph.textContent='no image';el.replaceWith(ph)}
+
+async function backupNow(){try{const r=await api('POST','/api/backup/now');toast('Saved '+r.saved);setTimeout(()=>location.reload(),1500)}catch(e){}}
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{})}
