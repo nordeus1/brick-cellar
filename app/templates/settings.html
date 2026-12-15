@@ -34,12 +34,12 @@
 </ol><p class="muted">If prices stop with an IP error later, your public IP changed: update it on the BrickLink page. Prices need <b>all four</b> values.</p></details></div>
 
 <div class="provider"><header><b>No key needed</b></header>
-<p class="muted" style="margin:0">Catalog (Rebrickable CSV dumps), cheapest prices in Polish shops (promoklocki.pl) and exchange rates (National Bank of Poland) work without any account.</p></div>
+<p class="muted" style="margin:0">Catalog (Rebrickable CSV dumps), Deals (promoklocki.pl prices in Polish shops) and exchange rates (National Bank of Poland) work without any account.</p></div>
 
 <p class="muted">Keys are stored <b>encrypted</b> (AES-256-GCM, key derived with scrypt and a random salt per value from <code>BRICKS_MASTER_KEY</code>). They are never shown again and are not readable in the database or in downloaded backups. A key saved here overrides the same variable in <code>/etc/brick-cellar.env</code>.</p></section>
 
 <section class="sec" id="prices"><h2>Prices &amp; currency</h2>
-<p class="lead">Prices are refreshed once a day for everything in your collection and on the cheapest list.</p>
+<p class="lead">Prices are refreshed once a day for everything in your collection and on the Deals list.</p>
 <dl class="kv"><dt>Display currency</dt><dd><b>{{ display_cur() }}</b> (change it in the top bar; each browser remembers its own)</dd>
 <dt>Base currency</dt><dd><b>{{ currency }}</b>: purchase and manual prices are stored in it and converted for display</dd>
 <dt>Exchange rates</dt><dd>National Bank of Poland, table A mid rate{% if rate_date() %}, effective {{ rate_date() }}{% endif %}{% if not rates_ok %} <span class="pill warn">rates not available right now</span>{% endif %}</dd>

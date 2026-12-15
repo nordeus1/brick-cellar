@@ -11,7 +11,7 @@
 <select name="sort">{% for k,label in sorts %}<option value="{{ k }}" {{ 'selected' if filters.sort==k }}>Sort: {{ label }}</option>{% endfor %}</select>
 <select name="dir"><option value="desc" {{ 'selected' if filters.dir=='desc' }}>↓ high to low</option><option value="asc" {{ 'selected' if filters.dir=='asc' }}>↑ low to high</option></select>
 <button>Apply</button> <a class="btn ghost" href="?{{ qs({'tab': tab}) }}">Reset</a></form>
-{% if kind=='set' and items %}<p><button class="ghost" onclick="fetchPL(this)" data-sets='{{ items|map(attribute="id")|list|tojson }}'>Fetch cheapest PL prices for this page</button>
+{% if kind=='set' and items %}<p><button class="ghost" onclick="fetchPL(this)" data-sets='{{ items|map(attribute="id")|list|tojson }}'>Fetch Polish shop prices for this page</button>
 {% if theme %}<button class="ghost" onclick="addSeries({{ theme }},this)" data-name="{{ theme_name }}">Add all minifigures of “{{ theme_name }}”</button>{% endif %}</p>{% endif %}
 {% if not items %}<p class="muted">No results.{% if total==0 and not q %} The catalog may still be syncing — see Settings.{% endif %}</p>{% endif %}
 <div class="grid">{% for it in items %}

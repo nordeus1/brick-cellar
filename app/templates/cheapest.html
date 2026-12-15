@@ -1,15 +1,35 @@
 {% extends "base.html" %}{% block content %}
-<h1>Cheapest in Polish shops</h1>
-<p class="muted">Lowest current price per set from <a href="https://promoklocki.pl" target="_blank" rel="noopener"><u>promoklocki.pl</u></a> (new, in PLN).
-Sets you own are checked automatically every day; add any other set below to watch it. These prices are offers, so they are <b>not</b> counted in your collection value.</p>
-<p><input id="chk" placeholder="Set number, e.g. 75192" style="width:200px"> <button onclick="checkCheapest(document.getElementById('chk').value)">Check &amp; add</button>
-{% if rows %}<button class="ghost" onclick="api('POST','/api/cheapest/refresh').then(()=>{toast('Refresh started');setTimeout(()=>location.reload(),6000)})">Refresh all</button>{% endif %}</p>
-{% if not rows %}<p class="muted">Nothing here yet. Check a set above, or press “Check now” on a set page.</p>{% else %}
-<div class="tablewrap"><table><tr><th>Set</th><th>Cheapest</th><th>Owned</th><th>You paid</th><th>Checked</th><th></th></tr>
-{% for r in rows %}<tr><td>{% if r.set %}<a href="/sets/{{ r.set_num }}">{{ r.set.name }}</a><br>{% endif %}<span class="muted">{{ r.set_num|short_num }}{% if r.set %} · {{ r.set.year }}{% endif %}</span></td>
+<h1>Deals <span class="muted" style="font-size:16px">best prices in Polish shops</span></h1>
+<p class="muted">Lowest current price per set from <a href="https://promoklocki.pl" target="_blank" rel="noopener"><u>promoklocki.pl</u></a> (new, in PLN). Sets you own are checked every day; add any other set to watch it. These are shop offers, so they are <b>not</b> counted in your collection value.</p>
+
+<div class="stats">
+<div class="stat"><span class="muted">Sets on the list</span><b>{{ rows|length }}</b><span class="muted">{{ n_owned }} owned</span></div>
+<div class="stat" id="laststat"><span class="muted">Last refresh</span>
+{% if last_at %}<b style="font-size:20px">{{ last_at.strftime('%Y-%m-%d %H:%M') }} UTC</b>
+{% if last.failed %}<span class="pill warn">{{ last.ok }} of {{ last.total }} succeeded · {{ last.failed|length }} failed</span>{% else %}<span class="pill ok">OK · {{ last.ok }} of {{ last.total }} prices updated</span>{% endif %}
+{% else %}<b style="font-size:20px">never</b><span class="muted">press “Refresh all” or check a set</span>{% endif %}</div>
+</div>
+
+<div class="stat" style="margin-bottom:14px">
+<div class="bar2" style="margin:0"><input id="chk" placeholder="Set number, e.g. 75192" style="max-width:240px" onkeydown="if(event.key==='Enter')checkCheapest(this.value)">
+<button onclick="checkCheapest(document.getElementById('chk').value)">Check &amp; add</button>
+<span style="flex:1"></span>
+<button class="ghost" onclick="refreshCheapest()" {{ 'disabled' if not rows }}>↻ Refresh all</button>
+<button class="ghost danger" onclick="clearCheapest()" {{ 'disabled' if not rows }}>Clear all</button></div>
+<div id="progress" hidden><div class="progress" style="max-width:none;margin-top:12px"><i id="progbar" style="width:0"></i></div><span id="progtext" class="muted"></span></div></div>
+
+{% if last and last.failed %}<details class="note" open><summary><b>{{ last.failed|length }} set{{ '' if last.failed|length==1 else 's' }} could not be updated in the last refresh</b></summary>
+<ul>{% for f in last.failed %}<li><a href="/sets/{{ f.set_num }}"><u>{{ f.set_num|short_num }}</u></a>: {{ f.reason }}</li>{% endfor %}</ul>
+<p class="muted">If many fail with “no price in answer”, the promoklocki response format is not understood: send the quoted text to the developer.</p></details>{% endif %}
+
+{% if not rows %}<div class="stat empty"><b>The list is empty</b><p class="muted">Type a set number above and press “Check &amp; add”, or press “Check now” on a set page. Sets you own are added automatically at the next daily refresh.</p></div>
+{% else %}
+<div class="tablewrap"><table><tr><th>Set</th><th>Best price</th><th>You paid</th><th>Checked</th><th></th></tr>
+{% for r in rows %}<tr><td><div class="rowset">{% if r.set %}<a href="/sets/{{ r.set_num }}" class="mini"><img {{ img_attrs(r.set.img_url, r.set_num) }} loading="lazy" alt=""></a>{% endif %}
+<div>{% if r.set %}<a href="/sets/{{ r.set_num }}"><b>{{ r.set.name }}</b></a><br>{% endif %}<span class="muted">{{ r.set_num|short_num }}{% if r.set %} · {{ r.set.year }}{% endif %}{% if r.owned %} · <span class="badge">Owned ×{{ r.owned }}</span>{% endif %}</span></div></div></td>
 <td><b>{{ money(r.value, r.currency) }}</b>{% if r.currency != display_cur() %}<br><span class="muted">{{ '%.2f'|format(r.value) }} {{ r.currency }}</span>{% endif %}</td>
-<td>{{ r.owned or '—' }}</td>
 <td>{% if r.paid %}{{ money(r.paid) }}{% else %}—{% endif %}</td>
 <td class="muted">{{ r.at.strftime('%Y-%m-%d %H:%M') }} UTC</td>
-<td><button class="ghost" onclick="api('DELETE','/api/cheapest/{{ r.set_num }}').then(()=>location.reload())">✕</button></td></tr>{% endfor %}</table></div>{% endif %}
+<td style="white-space:nowrap"><button class="ghost" title="Check this set again" onclick="checkCheapest('{{ r.set_num }}')">↻</button> <button class="ghost" title="Remove from the list" onclick="removeCheapest('{{ r.set_num }}')">✕</button></td></tr>{% endfor %}</table></div>{% endif %}
+<script>window.CHEAPEST_RUNNING={{ 'true' if running else 'false' }};</script>
 {% endblock %}

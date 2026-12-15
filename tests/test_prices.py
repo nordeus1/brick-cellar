@@ -93,7 +93,7 @@ def test_history_best_price_and_charts(nbp, monkeypatch):
 
 def test_cheapest_and_currency_endpoints(nbp, monkeypatch):
     monkeypatch.setattr(config, "CURRENCY", "EUR")
-    monkeypatch.setattr(prices.PROVIDERS_BY_NAME["promoklocki"], "fetch", lambda k, i, c: (200.0, "PLN"))
+    monkeypatch.setattr(prices.PROVIDERS_BY_NAME["promoklocki"], "lookup", lambda k, i, c: ((200.0, "PLN"), ""))
     with TestClient(app) as c:
         with SessionLocal() as db:
             if not db.get(BrickSet, "77777-1"):
@@ -102,19 +102,19 @@ def test_cheapest_and_currency_endpoints(nbp, monkeypatch):
         assert c.post("/api/cheapest/check?set_num=99999").status_code == 404
         r = c.post("/api/cheapest/check?set_num=77777")
         assert r.status_code == 200 and r.json() == {"set_num": "77777-1", "value": 200.0, "currency": "PLN"}
-        page = c.get("/cheapest").text
+        page = c.get("/deals").text
         assert "Test Cheap Set" in page and "200.00" in page
-        assert "200.00 PLN" in c.get("/cheapest").text                          # default is PLN, no cookie needed
+        assert "200.00 PLN" in c.get("/deals").text                          # default is PLN, no cookie needed
         assert c.post("/api/settings/currency", json={"currency": "EUR"}).status_code == 200
-        assert "50.00 EUR" in c.get("/cheapest").text                           # 200 PLN / 4.0, cookie remembered
+        assert "50.00 EUR" in c.get("/deals").text                           # 200 PLN / 4.0, cookie remembered
         with TestClient(app) as fresh:                                          # another browser starts at PLN
-            assert "200.00 PLN" in fresh.get("/cheapest").text
+            assert "200.00 PLN" in fresh.get("/deals").text
         assert c.post("/api/settings/currency", json={"currency": "JPY"}).status_code == 400
-        assert "Cheapest in Polish shops" in c.get("/sets/77777-1").text
+        assert "Best price in Polish shops" in c.get("/sets/77777-1").text
         for u in ("/", "/collection", "/settings"):
             assert c.get(u).status_code == 200
         assert c.delete("/api/cheapest/77777-1").json()["deleted"]
-        assert "Test Cheap" not in c.get("/cheapest").text
+        assert "Test Cheap" not in c.get("/deals").text
         c.post("/api/settings/currency", json={"currency": "EUR"})
 
 
@@ -206,3 +206,30 @@ def test_missing_is_a_collection_tab(monkeypatch):
         assert "Still to find" in page and "Lost Fig" in page and 'href="/minifigs/fig-9041"' in page
         assert 'href="/missing">Missing minifigs' not in page                # no longer a top-level nav item
         assert "Still to find" in c.get("/collection").text
+
+
+def test_deals_refresh_status_clear_and_redirect(monkeypatch):
+    from app import cheapest
+    P = prices.PROVIDERS_BY_NAME["promoklocki"]
+    answers = {"77777-1": ((10.0, "PLN"), ""), "905-1": (None, "HTTP 404")}
+    monkeypatch.setattr(P, "lookup", lambda k, i, c: answers.get(i, (None, "no price")))
+    with TestClient(app, follow_redirects=False) as c:
+        with SessionLocal() as db:
+            for sn in ("77777-1", "905-1"):
+                if not db.get(BrickSet, sn):
+                    db.add(BrickSet(set_num=sn, name=f"Deal {sn}", year=2020))
+            db.commit()
+        assert c.get("/cheapest").status_code == 301
+        res = cheapest.run(["77777-1", "905-1", "nope-1"])
+        assert res["ok"] == 1 and res["total"] == 3
+        assert {f["set_num"]: f["reason"] for f in res["failed"]} == {"905-1": "HTTP 404", "nope-1": "not in the catalog"}
+        st = c.get("/api/cheapest/status").json()
+        assert st["running"] is False and st["last"]["ok"] == 1
+        page = c.get("/deals").text
+        assert "Last refresh" in page and "2 sets could not be updated" in page and "HTTP 404" in page
+        assert c.post("/api/cheapest/check?set_num=905").status_code == 502
+        assert c.delete("/api/cheapest").json()["deleted"] >= 1
+        page = c.get("/deals").text
+        assert "The list is empty" in page and "could not be updated" not in page
+        with SessionLocal() as db:
+            assert db.query(PriceHistory).filter_by(source="promoklocki").count() == 0

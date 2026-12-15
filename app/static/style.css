@@ -26,8 +26,6 @@ table{width:100%;border-collapse:collapse;background:var(--card);border-radius:1
 td,th{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
 td img{width:56px;height:42px;object-fit:contain;background:#fff;border-radius:4px}
 .pager{display:flex;gap:10px;justify-content:center;margin:20px 0;align-items:center}
-#toast{position:fixed;bottom:20px;right:20px;background:#111;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:.3s}
-#toast.on{opacity:1}
 .detail{display:grid;grid-template-columns:minmax(240px,420px) 1fr;gap:24px}@media(max-width:700px){.detail{grid-template-columns:1fr}}
 .ph{color:var(--muted);font-size:12px}
 
@@ -76,3 +74,16 @@ details.how ol{margin:8px 0 4px 18px;padding:0}details.how li{margin:4px 0}
 .note{border-left:4px solid var(--accent2);background:var(--bg);padding:8px 12px;border-radius:6px;margin:8px 0}
 .kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px}.kv dt{color:var(--muted)}.kv dd{margin:0}
 .setblock b,.stat.setblock .name b{display:inline;font-size:inherit}.sethead .name{font-size:17px}
+
+/* notifications */
+#notices{position:fixed;inset:14px auto auto 50%;transform:translateX(-50%);width:min(560px,94vw);margin:0;padding:0;border:0;background:transparent;overflow:visible;display:none;flex-direction:column;gap:8px}
+#notices:popover-open{display:flex}
+.notice{display:flex;align-items:center;gap:12px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-left:6px solid #16a34a;border-radius:10px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.25);font-size:15px;animation:nin .18s ease-out}
+.notice.err{border-left-color:var(--accent)}.notice.warn{border-left-color:var(--accent2)}
+.notice .ic{flex:none;width:26px;height:26px;border-radius:50%;background:#16a34a;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
+.notice.err .ic{background:var(--accent)}.notice.warn .ic{background:var(--accent2);color:#111}
+.notice .tx{flex:1}.notice .x{background:transparent;color:var(--muted);font-size:20px;padding:0 6px}
+@keyframes nin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+button.danger{color:var(--accent);border-color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}
+.rowset{display:flex;gap:10px;align-items:center}.rowset .mini{width:64px;height:48px;background:#fff;border-radius:6px;display:flex;align-items:center;justify-content:center;flex:none}
+.rowset .mini img{max-width:100%;max-height:100%;object-fit:contain;width:auto;height:auto}

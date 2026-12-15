@@ -4,7 +4,7 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 
-from . import backup, config, prices, sync, valuation
+from . import backup, cheapest, config, prices, sync, valuation
 from .db import SessionLocal
 from .meta import get_meta, set_meta
 
@@ -32,6 +32,9 @@ def tick() -> None:
             try:
                 if any(p.configured() for p in prices.PROVIDERS):
                     prices.refresh_all(db)
+                nums = cheapest.targets(db)
+                if nums and not cheapest.status["running"]:
+                    cheapest.run(nums)
                 set_meta(db, "last_price_refresh", date.today().isoformat())
             except Exception:  # noqa: BLE001
                 log.exception("price refresh failed")
