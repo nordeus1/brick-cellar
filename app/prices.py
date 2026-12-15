@@ -32,7 +32,7 @@ class BrickLinkProvider(PriceProvider):
     base = "https://api.bricklink.com/api/store/v1"
 
     def configured(self):
-        return all(secrets_store.get(n) for n in secrets_store.NAMES[1:])
+        return all(secrets_store.get(n) for n in secrets_store.BRICKLINK_NAMES)
 
     def _auth(self):
         g = secrets_store.get

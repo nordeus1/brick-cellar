@@ -4,7 +4,7 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 
-from . import alerts, backup, cheapest, config, prices, retirement, sync, valuation
+from . import alerts, backup, brickset, cheapest, config, feeds, prices, retirement, sync, valuation
 from .db import SessionLocal
 from .meta import get_meta, set_meta
 
@@ -50,6 +50,23 @@ def tick() -> None:
             except Exception as e:  # noqa: BLE001
                 log.exception("value snapshot failed")
                 alerts.job_failed("value_snapshot", e, db)
+        if config.FEED_HOURS > 0 and feeds.feeds() and due(get_meta(db, "last_feed_refresh"), config.FEED_HOURS / 24):
+            try:
+                feeds.refresh(db)
+            except Exception as e:  # noqa: BLE001
+                log.exception("deal feeds failed")
+                alerts.job_failed("deal_feeds", e, db)
+        if brickset.configured() and due(get_meta(db, "last_brickset_refresh"), 7):
+            try:
+                from .models import CollectionItem
+                nums = [n for (n,) in db.query(CollectionItem.item_id).filter_by(kind="set").distinct()]
+                if nums:
+                    brickset.refresh(db, nums)
+                set_meta(db, "last_brickset_refresh", datetime.utcnow().isoformat(timespec="seconds"))
+                alerts.job_ok("brickset", db)
+            except Exception as e:  # noqa: BLE001
+                log.exception("brickset refresh failed")
+                alerts.job_failed("brickset", e, db)
         if get_meta(db, "last_retire_check") != date.today().isoformat():
             try:
                 retirement.alert_soon(db)

@@ -20,9 +20,9 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import alerts, auth, backup, charts, cheapest, config, diagnostics, fx, mocs, prices, retirement, secrets_store, scheduler, sync, timefmt, updates, valuation
+from . import alerts, auth, backup, brickset, charts, cheapest, config, diagnostics, feeds, fx, mocs, prices, retirement, secrets_store, scheduler, sync, timefmt, updates, valuation
 from .db import SessionLocal, get_db, init_db
-from .models import (BrickSet, CollectionItem, Meta, Minifig, Price, PriceHistory, SetMinifig, SetRetirement, Theme,
+from .models import (BrickSet, CollectionItem, Meta, Minifig, Price, PriceHistory, SetExtra, SetMinifig, SetRetirement, Theme, DealItem,
                      ValueSnapshot)
 
 PAGE = 48
@@ -453,6 +453,7 @@ def set_detail(request: Request, set_num: str, db: Session = Depends(get_db)):
         price_new=prices.best_price(db, "set", set_num, "new"), price_used=prices.best_price(db, "set", set_num, "used"),
         owned_figs=owned_map(db, "minifig"), promo=prices.watch_price(db, set_num),
         history=_history_chart(db, "set", set_num), n_set=set_num, retire=db.get(SetRetirement, set_num),
+        extra=db.get(SetExtra, set_num), has_brickset=brickset.configured(),
         age=(date.today().year - s.year) if s.year else None))
 
 
@@ -536,8 +537,21 @@ def cheapest_old_url():
     return RedirectResponse("/deals", status_code=301)
 
 
+def _community_deals(db, feed: str) -> dict:
+    """Posts from the deal feeds, newest first; feed=mine keeps sets you own or marked as retiring."""
+    q = db.query(DealItem)
+    owned = owned_map(db, "set")
+    retiring = {r.set_num for r in db.query(SetRetirement)}
+    if feed == "mine":
+        q = q.filter(DealItem.set_num.in_(list(owned) + list(retiring) or [""]))
+    posts = q.order_by(DealItem.published.desc().nulls_last(), DealItem.id.desc()).limit(60).all()
+    names = {b.set_num: b.name for b in db.query(BrickSet).filter(BrickSet.set_num.in_([p.set_num for p in posts if p.set_num]))}
+    return dict(posts=posts, post_names=names, post_owned=owned, post_retiring=retiring, feed=feed,
+                feed_count=len(feeds.feeds()), feed_last=meta(db, "last_feed_refresh"))
+
+
 @app.get("/deals", response_class=HTMLResponse)
-def cheapest_page(request: Request, db: Session = Depends(get_db)):
+def cheapest_page(request: Request, feed: str = "", db: Session = Depends(get_db)):
     """Separate list: lowest current price in Polish shops (promoklocki.pl) for every set you checked or own."""
     owned = owned_map(db, "set")
     paid = {}
@@ -553,7 +567,8 @@ def cheapest_page(request: Request, db: Session = Depends(get_db)):
     last = cheapest.last_run(db)
     return templates.TemplateResponse(request, "cheapest.html", dict(
         rows=rows, last=last, last_at=datetime.fromisoformat(last["at"]) if last else None,
-        n_owned=sum(1 for r in rows if r["owned"]), running=cheapest.status["running"]))
+        n_owned=sum(1 for r in rows if r["owned"]), running=cheapest.status["running"],
+        **_community_deals(db, feed)))
 
 
 @app.get("/settings", response_class=HTMLResponse)
@@ -994,6 +1009,39 @@ def clear_retirement(set_num: str, db: Session = Depends(get_db)):
     db.query(SetRetirement).filter_by(set_num=set_num).delete()
     db.commit()
     return {"ok": True}
+
+
+@app.post("/api/feeds/refresh")
+def refresh_feeds(db: Session = Depends(get_db)):
+    if not feeds.feeds():
+        raise HTTPException(400, "No deal feeds configured (BRICKS_DEAL_FEEDS)")
+    return feeds.refresh(db)
+
+
+@app.post("/api/sets/{set_num}/extra")
+def refresh_set_extra(set_num: str, db: Session = Depends(get_db)):
+    """Fetch Brickset data for one set."""
+    if not db.get(BrickSet, set_num):
+        raise HTTPException(404, "Set not found")
+    if not brickset.configured():
+        raise HTTPException(400, "Add a Brickset API key in Settings first")
+    try:
+        n = brickset.refresh(db, [set_num])
+    except brickset.BricksetError as e:
+        return {"done": [], "errors": [f"Brickset: {e}"]}
+    return {"done": ["Brickset"], "errors": []} if n else {"done": [], "errors": ["Brickset does not know this set"]}
+
+
+@app.post("/api/extra/refresh-owned")
+def refresh_owned_extra(db: Session = Depends(get_db)):
+    """Brickset data for every set you own, 20 sets per request."""
+    nums = [n for (n,) in db.query(CollectionItem.item_id).filter_by(kind="set").distinct()]
+    if not nums:
+        raise HTTPException(400, "You don't own any sets yet")
+    try:
+        return {"updated": brickset.refresh(db, nums), "sets": len(nums)}
+    except brickset.BricksetError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.get("/api/export.csv")

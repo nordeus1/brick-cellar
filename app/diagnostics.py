@@ -4,7 +4,7 @@ import time
 
 import requests
 
-from . import config, fx, prices, secrets_store, updates
+from . import brickset, config, feeds, fx, prices, secrets_store, updates
 
 SAMPLE_SET = "75192-1"
 UA = {"User-Agent": f"BrickCellar/{config.VERSION}"}
@@ -58,6 +58,25 @@ def _nbp():
     return True, f"{len(rates) - 1} currencies, table of {rates.get('_date')}, EUR={rates.get('EUR')}"
 
 
+def _brickset():
+    if not brickset.configured():
+        return None, "no BRICKSET_API_KEY set (optional)"
+    return True, brickset.check_key()
+
+
+def _feeds():
+    if not feeds.feeds():
+        return None, "no feeds configured (BRICKS_DEAL_FEEDS)"
+    res, ok = [], True
+    for name, url in feeds.feeds():
+        try:
+            res.append(f"{name}: {len(feeds.fetch_feed(url))} posts")
+        except Exception as e:  # noqa: BLE001
+            ok = False
+            res.append(f"{name}: {type(e).__name__}: {str(e)[:100]} ({url})")
+    return ok, " | ".join(res)
+
+
 def _github():
     d = updates.check(force=True)
     if d["error"]:
@@ -68,4 +87,5 @@ def _github():
 def run_all() -> list[dict]:
     return [_run("Rebrickable catalog dumps", _catalog), _run("Rebrickable API key", _rebrickable_key),
             _run("BrickLink prices", _bricklink), _run("promoklocki.pl", _promoklocki),
-            _run("NBP exchange rates", _nbp), _run("GitHub releases", _github)]
+            _run("Brickset API key", _brickset),
+            _run("Deal feeds", _feeds), _run("NBP exchange rates", _nbp), _run("GitHub releases", _github)]
