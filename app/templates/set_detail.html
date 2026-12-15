@@ -1,11 +1,11 @@
 {% extends "base.html" %}{% block content %}
 <p><a href="/sets" class="muted">← Sets</a></p><h1>{{ s.name }}</h1>
-<div class="detail"><div class="card"><div class="img" style="aspect-ratio:1">{% if s.img_url %}<img src="{{ s.img_url }}">{% endif %}</div></div>
-<div><p class="muted">{{ s.set_num }} · {{ s.year }} · {{ theme.name if theme else '' }} · {{ s.num_parts }} parts</p>
+<div class="detail"><div class="card"><div class="img" style="aspect-ratio:1"><img src="{{ img_src(s.img_url, s.set_num) }}" referrerpolicy="no-referrer" onerror="this.style.display='none'"></div></div>
+<div><p class="muted">{{ s.set_num|short_num }} · {{ s.year }} · {{ theme.name if theme else '' }} · {{ s.num_parts }} parts</p>
 <p>Owned: <b>{{ owned }}</b> · Price new: <b>{{ '%.2f'|format(price_new) if price_new else '—' }}</b> · used: <b>{{ '%.2f'|format(price_used) if price_used else '—' }}</b> {{ currency }}</p>
 <p><select class="cond"><option>new</option><option>used</option></select> <button onclick="addItem('set','{{ s.set_num }}',this)">+ Add to collection</button></p>
 <h2>Minifigures in this set</h2>{% if figs %}<div class="grid">{% for m,q in figs %}
-<div class="card"><a href="/minifigs/{{ m.fig_num }}"><div class="img">{% if m.img_url %}<img src="{{ m.img_url }}" loading="lazy">{% endif %}</div></a>
+<div class="card"><a href="/minifigs/{{ m.fig_num }}"><div class="img"><img src="{{ img_src(m.img_url, m.fig_num) }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'"></div></a>
 <div class="body"><div class="name">{{ m.name }}</div><span class="muted">{{ m.fig_num }} ×{{ q }}</span>{% if m.fig_num in owned_figs %} <span class="badge">Owned</span>{% endif %}</div>
 <div class="foot"><span></span><button onclick="addItem('minifig','{{ m.fig_num }}',this)">+ Add</button></div></div>{% endfor %}</div>
 {% else %}<p class="muted">No minifigures listed.</p>{% endif %}</div></div>

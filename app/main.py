@@ -17,7 +17,20 @@ from .models import CollectionItem, BrickSet, Meta, Minifig, Price, SetMinifig, 
 
 PAGE = 48
 templates = Jinja2Templates(directory=str(config.BASE_DIR / "templates"))
-templates.env.globals.update(version=config.VERSION, currency=config.CURRENCY)
+
+
+def short_num(num: str) -> str:
+    """Show '75192' for '75192-1' (the usual single-version case); keep '-2', '-3'... visible."""
+    return num[:-2] if num.endswith("-1") else num
+
+
+def img_src(url: str | None, num: str) -> str:
+    """Catalog image URL, falling back to Rebrickable's predictable CDN path."""
+    return url or f"https://cdn.rebrickable.com/media/sets/{num}.jpg"
+
+
+templates.env.filters["short_num"] = short_num
+templates.env.globals.update(version=config.VERSION, currency=config.CURRENCY, img_src=img_src)
 
 
 @asynccontextmanager
