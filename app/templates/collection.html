@@ -9,7 +9,7 @@
 {% set tab = kind or 'all' %}{% include '_coltabs.html' %}
 <input id="cfilter" type="search" placeholder="Filter by name or number…" oninput="filterCollection(this.value)">
 <form method="get" style="display:inline">{% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
-<select name="sort" onchange="this.form.submit()"><option value="added" {{ 'selected' if sort=='added' }}>Newest first</option><option value="name" {{ 'selected' if sort=='name' }}>Name</option><option value="value" {{ 'selected' if sort=='value' }}>Value</option></select></form>
+<select name="sort" onchange="this.form.submit()"><option value="added" {{ 'selected' if sort=='added' }}>Newest first</option><option value="year" {{ 'selected' if sort=='year' }}>Release year</option><option value="series" {{ 'selected' if sort=='series' }}>Series (grouped)</option><option value="name" {{ 'selected' if sort=='name' }}>Name</option><option value="value" {{ 'selected' if sort=='value' }}>Value</option></select></form>
 <a class="btn ghost" href="/api/export.csv">Export CSV</a>
 {% if providers %}<button onclick="refreshPrices()">Refresh prices</button>{% endif %}</div>
 {% if not items %}<p class="muted">Empty. Add something from <a href="/sets"><u>Sets</u></a> or <a href="/minifigs"><u>Minifigures</u></a>.</p>{% endif %}
@@ -20,10 +20,11 @@
 {% set sets = items|selectattr('kind','equalto','set')|list %}{% set figs = items|selectattr('kind','equalto','minifig')|list %}
 {% if sets %}<h2>Sets <span class="muted" style="font-size:15px">{{ sets|length }} entries</span></h2>
 <div class="cgrid">{% for it in sets %}
+{% if it.series is defined and (loop.first or sets[loop.index0-1].series != it.series) %}<h3 class="grp" style="grid-column:1/-1;margin:.8em 0 0">{{ it.series }}</h3>{% endif %}
 <div class="citem card" data-search="{{ (it.name ~ ' ' ~ it.item_id)|lower }}">
 <a href="/sets/{{ it.item_id }}" class="cimg"><img {{ img_attrs(it.img, it.item_id) }} loading="lazy" alt=""></a>
 <div class="body"><a class="name" href="/sets/{{ it.item_id }}">{{ it.name }}</a>
-<span class="muted">{{ it.item_id|short_num }} · {{ it.condition }}{% if it.box_condition %} · box {{ it.box_condition }}{% endif %}</span>
+<span class="muted">{{ it.item_id|short_num }}{% if it.year %} · {{ it.year }}{% endif %} · {{ it.condition }}{% if it.box_condition %} · box {{ it.box_condition }}{% endif %}</span>
 <div>{% if it.status %}<span class="badge">{{ it.status|replace('_',' ') }}</span> {% endif %}{% if it.figs and it.figs.need %}<span class="badge alt">Minifigs {{ it.figs.have }}/{{ it.figs.need }}</span>{% endif %}</div>
 {% if it.purchase_date or it.store %}<span class="muted">{{ it.purchase_date or '' }}{{ ' · ' if it.purchase_date and it.store }}{{ it.store or '' }}</span>{% endif %}
 <div class="prices"><span>Paid <b>{{ money(it.purchase_price) if it.purchase_price is not none else '—' }}</b></span>
@@ -32,10 +33,11 @@
 
 {% if figs %}<h2>Minifigures <span class="muted" style="font-size:15px">{{ figs|length }} entries</span></h2>
 <div class="cgrid small">{% for it in figs %}
+{% if it.series is defined and (loop.first or figs[loop.index0-1].series != it.series) %}<h3 class="grp" style="grid-column:1/-1;margin:.8em 0 0">{{ it.series }}</h3>{% endif %}
 <div class="citem card" data-search="{{ (it.name ~ ' ' ~ it.item_id)|lower }}">
 <a href="/minifigs/{{ it.item_id }}" class="cimg"><img {{ img_attrs(it.img, it.item_id) }} loading="lazy" alt=""></a>
 <div class="body"><a class="name" href="/minifigs/{{ it.item_id }}" title="{{ it.name }}">{{ it.name }}</a>
-<span class="muted">{{ it.item_id }} · {{ it.condition }}</span>
+<span class="muted">{{ it.item_id }}{% if it.year %} · {{ it.year }}{% endif %} · {{ it.condition }}</span>
 <div class="prices"><a href="#" title="Set a manual market price" onclick="setPrice({{ it.id }},'{{ currency }}');return false"><b>{{ money(it.price) if it.price else 'set price' }}</b></a>{% if it.purchase_price is not none %}<span class="muted">paid {{ money(it.purchase_price) }}</span>{% endif %}</div></div>
 <div class="foot">{{ controls(it) }}</div></div>{% endfor %}</div>{% endif %}
 <p id="nomatch" class="muted" hidden>Nothing matches the filter.</p>

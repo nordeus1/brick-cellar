@@ -117,3 +117,77 @@ def test_update_compare_and_job_failure_alert(monkeypatch):
         alerts.job_ok("unit")
         with SessionLocal() as db:
             assert {j["job"]: j for j in alerts.job_states(db)}["unit"]["error"] is None
+
+
+def test_update_check_refresh_param_bypasses_cache(monkeypatch):
+    from app import updates
+    calls = []
+
+    class R:
+        def raise_for_status(self): pass
+        def json(self): return {"tag_name": f"v0.9.{len(calls)}", "html_url": "u"}
+    monkeypatch.setattr(updates.requests, "get", lambda *a, **k: calls.append(1) or R())
+    updates._cache.update(at=0.0, data=None)
+    with TestClient(app) as c:
+        assert c.get("/api/update-check").json()["latest"] == "0.9.1"
+        assert c.get("/api/update-check").json()["latest"] == "0.9.1"      # cached
+        d = c.get("/api/update-check?refresh=1").json()
+        assert d["latest"] == "0.9.2" and d["available"] is True
+    updates._cache.update(at=0.0, data=None)
+
+
+def test_sets_sorted_and_grouped_by_series():
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.add_all([Theme(id=820, name="Aaa Speed Series"), Theme(id=821, name="Zzz Space Series"),
+                        BrickSet(set_num="90001-1", name="Grp Zebra", year=2020, theme_id=821),
+                        BrickSet(set_num="90002-1", name="Grp Apple", year=2021, theme_id=820),
+                        BrickSet(set_num="90003-1", name="Grp Mango", year=2023, theme_id=820)])
+            db.commit()
+        t = c.get("/sets?q=Grp&sort=theme&dir=asc").text.split('<div class="grid">')[1]
+        assert t.index("Aaa Speed Series") < t.index("Grp Mango") < t.index("Grp Apple") < t.index("Zzz Space Series") < t.index("Grp Zebra")
+        assert "Aaa Speed Series</h3>" in t
+        assert "class=\"grp\"" not in c.get("/sets?q=Grp&sort=year").text
+
+
+def test_minifigs_grouped_by_series_headings():
+    with TestClient(app) as c:
+        t = c.get("/minifigs?sort=series").text
+        assert "Sort: Series (grouped)" in t
+        assert 'class="grp"' not in c.get("/minifigs?sort=name").text
+
+
+def test_collection_sorted_by_series():
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.add_all([Theme(id=830, name="Coll Speed"), Theme(id=831, name="Coll Space"),
+                        BrickSet(set_num="91001-1", name="Coll Racer", year=2022, theme_id=830),
+                        BrickSet(set_num="91002-1", name="Coll Rocket", year=2021, theme_id=831),
+                        BrickSet(set_num="91003-1", name="Coll Truck", year=2020, theme_id=830)])
+            db.commit()
+        for n in ("91001-1", "91002-1", "91003-1"):
+            assert c.post("/api/collection", json={"kind": "set", "item_id": n}).status_code == 200
+        t = c.get("/collection?sort=series").text
+        assert t.index("Coll Space</h3>") < t.index("Coll Rocket") < t.index("Coll Speed</h3>") < t.index("Coll Racer") < t.index("Coll Truck")
+        assert 'class="grp"' not in c.get("/collection?sort=name").text
+
+
+def test_release_year_shown_for_sets_and_minifigs():
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.add_all([Theme(id=840, name="Yr Theme"), BrickSet(set_num="92001-1", name="Yr Old", year=2015, theme_id=840),
+                        BrickSet(set_num="92002-1", name="Yr New", year=2022, theme_id=840)])
+            db.commit()
+            db.add_all([Minifig(fig_num="fig-9201", name="Yr Fig A"), Minifig(fig_num="fig-9202", name="Yr Fig B")])
+            db.commit()
+            db.add_all([SetMinifig(set_num="92001-1", fig_num="fig-9201", quantity=1),
+                        SetMinifig(set_num="92002-1", fig_num="fig-9201", quantity=1),
+                        SetMinifig(set_num="92002-1", fig_num="fig-9202", quantity=1)])
+            db.commit()
+        t = c.get("/minifigs?q=Yr Fig&sort=year&dir=asc").text
+        assert "2015 ·" in t and t.index("Yr Fig A") < t.index("Yr Fig B")      # earliest appearance wins
+        assert "first released 2015" in c.get("/minifigs/fig-9201").text
+        for kind, i in (("set", "92002-1"), ("minifig", "fig-9201")):
+            assert c.post("/api/collection", json={"kind": kind, "item_id": i}).status_code == 200
+        t = c.get("/collection?sort=year").text
+        assert "· 2022 ·" in t and "· 2015 ·" in t
