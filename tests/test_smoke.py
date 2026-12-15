@@ -29,9 +29,11 @@ def test_flow():
         assert "Millennium" in c.get("/sets?q=falcon").text
         assert "Millennium" in c.get("/minifigs/fig-000001").text  # minifig page lists its sets
         assert c.get("/minifigs/nope").status_code == 404
-        listing = c.get("/sets").text
-        assert "2099 (upcoming) · parts n/a" in listing and "0 pcs" not in listing
-        assert listing.index("Millennium") < listing.index("Future Batmobile")   # released sets first
+        released = c.get("/sets").text
+        assert "Millennium" in released and "Future Batmobile" not in released   # upcoming sets are not in the default tab
+        upcoming = c.get("/sets?tab=upcoming").text
+        assert "2099 (upcoming) · parts n/a" in upcoming and "Millennium" not in upcoming and "0 pcs" not in upcoming
+        assert "Future Batmobile" in c.get("/sets?tab=upcoming&q=batmobile&theme=&page=1").text
         body = c.get("/sets?q=falcon").text
         assert "75192 ·" in body and "75192-1 ·" not in body          # number shown without the -1 suffix
         assert "cdn.rebrickable.com/media/sets/75192-1.jpg" in body    # image fallback when img_url is empty

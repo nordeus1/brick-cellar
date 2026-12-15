@@ -101,7 +101,7 @@ def enrich(db, c):
 
 
 @app.get("/sets", response_class=HTMLResponse)
-def sets_page(request: Request, q: str = "", theme: str = "", page: int = 1,
+def sets_page(request: Request, q: str = "", theme: str = "", tab: str = "released", page: int = 1,
               db: Session = Depends(get_db)):
     qs = db.query(BrickSet)
     if q:
@@ -109,15 +109,17 @@ def sets_page(request: Request, q: str = "", theme: str = "", page: int = 1,
     theme_id = int(theme) if theme.strip().isdigit() else None   # the form sends theme="" for "All themes"
     if theme_id:
         qs = qs.filter(BrickSet.theme_id == theme_id)
+    # Announced sets (future year) live in their own tab so they don't bury the released ones.
+    tab = "upcoming" if tab == "upcoming" else "released"
+    this_year = date.today().year
+    qs = qs.filter(BrickSet.year > this_year) if tab == "upcoming" else qs.filter(or_(BrickSet.year <= this_year, BrickSet.year.is_(None)))
     total = qs.count()
-    # Already-released sets first (newest first); announced sets with a future year and no parts list come last.
-    upcoming = BrickSet.year > date.today().year
-    items = qs.order_by(upcoming, BrickSet.year.desc(), BrickSet.name).offset((page - 1) * PAGE).limit(PAGE).all()
+    items = qs.order_by(BrickSet.year.desc(), BrickSet.name).offset((page - 1) * PAGE).limit(PAGE).all()
     themes = db.query(Theme).order_by(Theme.name).all()
     return templates.TemplateResponse(request, "catalog.html", dict(
         kind="set", title="Sets", items=[{"id": s.set_num, "name": s.name, "img": s.img_url,
                                          "sub": set_sub(s)} for s in items],
-        owned=owned_map(db, "set"), q=q, theme=theme_id, themes=themes, page=page, total=total, pages=-(-total // PAGE)))
+        owned=owned_map(db, "set"), q=q, theme=theme_id, themes=themes, tab=tab, page=page, total=total, pages=-(-total // PAGE)))
 
 
 @app.get("/minifigs", response_class=HTMLResponse)
@@ -130,7 +132,7 @@ def minifigs_page(request: Request, q: str = "", page: int = 1, db: Session = De
     return templates.TemplateResponse(request, "catalog.html", dict(
         kind="minifig", title="Minifigures", items=[{"id": m.fig_num, "name": m.name, "img": m.img_url,
                                                     "sub": f"{m.num_parts} parts" if m.num_parts else "parts n/a"} for m in items],
-        owned=owned_map(db, "minifig"), q=q, theme=None, themes=[], page=page, total=total, pages=-(-total // PAGE)))
+        owned=owned_map(db, "minifig"), q=q, theme=None, themes=[], tab=None, page=page, total=total, pages=-(-total // PAGE)))
 
 
 @app.get("/sets/{set_num}", response_class=HTMLResponse)
