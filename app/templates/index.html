@@ -10,7 +10,7 @@
 {% else %}<p class="muted">Catalog: {{ catalog }} sets · last sync {{ last_sync or 'never' }}</p>{% endif %}
 <h2>Recently added</h2>
 {% if recent %}<div class="grid">{% for it in recent %}
-<div class="card"><div class="img">{% if it.img %}<img src="{{ it.img }}" loading="lazy">{% endif %}</div>
-<div class="body"><div class="name">{{ it.name }}</div><span class="muted">{{ it.item_id }} · {{ it.condition }} ×{{ it.quantity }}</span></div></div>{% endfor %}</div>
+<div class="card"><div class="img"><img src="{{ img_src(it.img, it.item_id) }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'"></div>
+<div class="body"><div class="name">{{ it.name }}</div><span class="muted">{{ it.item_id|short_num if it.kind=='set' else it.item_id }} · {{ it.condition }} ×{{ it.quantity }}</span></div></div>{% endfor %}</div>
 {% else %}<p class="muted">Nothing yet. <a href="/sets"><u>Browse sets</u></a> and press “Add”.</p>{% endif %}
 {% endblock %}

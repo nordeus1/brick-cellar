@@ -6,8 +6,8 @@
 {% if providers %}<button onclick="refreshPrices()">Refresh prices</button>{% else %}<span class="muted">No price provider configured — see Settings</span>{% endif %}</p>
 {% if not items %}<p class="muted">Empty. Add something from <a href="/sets"><u>Sets</u></a> or <a href="/minifigs"><u>Minifigures</u></a>.</p>{% else %}
 <table><tr><th></th><th>Item</th><th>Cond.</th><th>Qty</th><th>Paid</th><th>Market</th><th></th></tr>
-{% for it in items %}<tr><td>{% if it.img %}<img src="{{ it.img }}" loading="lazy">{% endif %}</td>
-<td>{{ it.name }}<br><span class="muted">{{ it.kind }} {{ it.item_id }}</span></td><td>{{ it.condition }}</td>
+{% for it in items %}<tr><td><img src="{{ img_src(it.img, it.item_id) }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'"></td>
+<td>{{ it.name }}<br><span class="muted">{{ it.kind }} {{ it.item_id|short_num if it.kind=='set' else it.item_id }}</span></td><td>{{ it.condition }}</td>
 <td><button class="ghost" onclick="patchItem({{ it.id }},{quantity:{{ it.quantity-1 }}})">−</button> {{ it.quantity }} <button class="ghost" onclick="patchItem({{ it.id }},{quantity:{{ it.quantity+1 }}})">+</button></td>
 <td>{{ '%.2f'|format(it.purchase_price) if it.purchase_price is not none else '—' }}</td>
 <td><a href="#" onclick="setPrice({{ it.id }},'{{ currency }}');return false">{{ '%.2f'|format(it.price) if it.price else 'set' }}</a></td>

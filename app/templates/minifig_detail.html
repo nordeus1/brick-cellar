@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block title %}{{ m.name }} · BrickCellar{% endblock %}{% block content %}
+<p><a href="/minifigs" class="muted">← Minifigures</a></p><h1>{{ m.name }}</h1>
+<div class="detail"><div class="card"><div class="img" style="aspect-ratio:1"><img src="{{ img_src(m.img_url, m.fig_num) }}" referrerpolicy="no-referrer" onerror="this.style.display='none'"></div></div>
+<div><p class="muted">{{ m.fig_num }} · {{ m.num_parts or 0 }} parts</p>
+<p>Owned: <b>{{ owned }}</b> · Price new: <b>{{ '%.2f'|format(price_new) if price_new else '—' }}</b> · used: <b>{{ '%.2f'|format(price_used) if price_used else '—' }}</b> {{ currency }}</p>
+<p><select class="cond"><option>new</option><option>used</option></select> <button onclick="addItem('minifig','{{ m.fig_num }}',this)">+ Add to collection</button></p>
+<h2>Appears in</h2>{% if sets %}<div class="grid">{% for s,q in sets %}
+<a href="/sets/{{ s.set_num }}" class="card"><div class="img"><img src="{{ img_src(s.img_url, s.set_num) }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'"></div>
+<div class="body"><div class="name">{{ s.name }}</div><span class="muted">{{ s.set_num|short_num }} · {{ s.year }} · ×{{ q }}</span></div></a>{% endfor %}</div>
+{% else %}<p class="muted">No sets listed for this minifigure.</p>{% endif %}</div></div>
+{% endblock %}
