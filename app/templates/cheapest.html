@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block content %}
+<h1>Cheapest in Polish shops</h1>
+<p class="muted">Lowest current price per set from <a href="https://promoklocki.pl" target="_blank" rel="noopener"><u>promoklocki.pl</u></a> (new, in PLN).
+Sets you own are checked automatically every day; add any other set below to watch it. These prices are offers, so they are <b>not</b> counted in your collection value.</p>
+<p><input id="chk" placeholder="Set number, e.g. 75192" style="width:200px"> <button onclick="checkCheapest(document.getElementById('chk').value)">Check &amp; add</button>
+{% if rows %}<button class="ghost" onclick="api('POST','/api/cheapest/refresh').then(()=>{toast('Refresh started');setTimeout(()=>location.reload(),6000)})">Refresh all</button>{% endif %}</p>
+{% if not rows %}<p class="muted">Nothing here yet. Check a set above, or press “Check now” on a set page.</p>{% else %}
+<div class="tablewrap"><table><tr><th>Set</th><th>Cheapest</th><th>Owned</th><th>You paid</th><th>Checked</th><th></th></tr>
+{% for r in rows %}<tr><td>{% if r.set %}<a href="/sets/{{ r.set_num }}">{{ r.set.name }}</a><br>{% endif %}<span class="muted">{{ r.set_num|short_num }}{% if r.set %} · {{ r.set.year }}{% endif %}</span></td>
+<td><b>{{ money(r.value, r.currency) }}</b>{% if r.currency != display_cur() %}<br><span class="muted">{{ '%.2f'|format(r.value) }} {{ r.currency }}</span>{% endif %}</td>
+<td>{{ r.owned or '—' }}</td>
+<td>{% if r.paid %}{{ money(r.paid) }}{% else %}—{% endif %}</td>
+<td class="muted">{{ r.at.strftime('%Y-%m-%d %H:%M') }} UTC</td>
+<td><button class="ghost" onclick="api('DELETE','/api/cheapest/{{ r.set_num }}').then(()=>location.reload())">✕</button></td></tr>{% endfor %}</table></div>{% endif %}
+{% endblock %}

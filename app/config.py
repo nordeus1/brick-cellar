@@ -30,5 +30,6 @@ SESSION_DAYS = int(os.getenv("BRICKS_SESSION_DAYS", "30"))
 SCHEDULER = os.getenv("BRICKS_SCHEDULER", "1") == "1"
 AUTO_SYNC_DAYS = int(os.getenv("BRICKS_AUTO_SYNC_DAYS", "7"))      # 0 = off
 AUTO_BACKUP = os.getenv("BRICKS_AUTO_BACKUP", "1") == "1"
+AUTO_PRICES = os.getenv("BRICKS_AUTO_PRICES", "1") == "1"
 BACKUP_KEEP = int(os.getenv("BRICKS_BACKUP_KEEP", "7"))
 BACKUP_DIR = DATA_DIR / "backups"
