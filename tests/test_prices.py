@@ -190,3 +190,19 @@ def test_collection_page_links_and_sorting(monkeypatch):
             assert c.get(f"/collection?sort={s}").status_code == 200
         assert 'href="/minifigs/fig-9031"' in c.get("/collection?kind=minifig").text
         assert 'href="/sets/903-1"' not in c.get("/collection?kind=minifig").text
+
+
+def test_missing_is_a_collection_tab(monkeypatch):
+    from app.models import Minifig, SetMinifig
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            if not db.get(BrickSet, "904-1"):
+                db.add_all([BrickSet(set_num="904-1", name="Fig Pack", year=2020), Minifig(fig_num="fig-9041", name="Lost Fig")])
+                db.commit()
+                db.add(SetMinifig(set_num="904-1", fig_num="fig-9041", quantity=1))
+                db.commit()
+        c.post("/api/collection", json={"kind": "set", "item_id": "904-1"})
+        page = c.get("/missing").text
+        assert "Still to find" in page and "Lost Fig" in page and 'href="/minifigs/fig-9041"' in page
+        assert 'href="/missing">Missing minifigs' not in page                # no longer a top-level nav item
+        assert "Still to find" in c.get("/collection").text

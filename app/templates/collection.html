@@ -6,9 +6,7 @@
 <div class="stat"><span class="muted">Estimated value</span><b>{{ money(value) }}</b>{% if missing %}<span class="muted">{{ missing }} items without price</span>{% endif %}</div>
 </div>
 <div class="bar2">
-<span class="tabs"><a class="btn {{ '' if not kind else 'ghost' }}" href="?{{ qs({'sort': sort}) }}">All</a>
-<a class="btn {{ '' if kind=='set' else 'ghost' }}" href="?{{ qs({'kind':'set','sort': sort}) }}">Sets</a>
-<a class="btn {{ '' if kind=='minifig' else 'ghost' }}" href="?{{ qs({'kind':'minifig','sort': sort}) }}">Minifigures</a></span>
+{% set tab = kind or 'all' %}{% include '_coltabs.html' %}
 <input id="cfilter" type="search" placeholder="Filter by name or number…" oninput="filterCollection(this.value)">
 <form method="get" style="display:inline">{% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
 <select name="sort" onchange="this.form.submit()"><option value="added" {{ 'selected' if sort=='added' }}>Newest first</option><option value="name" {{ 'selected' if sort=='name' }}>Name</option><option value="value" {{ 'selected' if sort=='value' }}>Value</option></select></form>

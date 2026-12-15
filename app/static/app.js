@@ -12,7 +12,8 @@ async function addItem(kind,id,btn){
   const cond=(btn.closest('.card,.detail')?.querySelector('select.cond')?.value)||'new';
   const r=await api('POST','/api/collection',{kind,item_id:id,quantity:1,condition:cond});
   popup('Added to your collection',[(r.name||id)+' · '+cond+' · you now own ×'+r.quantity],2500);
-  const b=btn.closest('.card')?.querySelector('.badge');if(b){b.hidden=false;b.textContent='Owned'}}
+  const card=btn.closest('.card');const b=card?.querySelector('.badge');if(b){b.hidden=false;b.textContent='Owned'}
+  if(card&&card.classList.contains('tile')){card.remove()}}
 async function patchItem(id,body){await api('PATCH','/api/collection/'+id,body);location.reload()}
 async function delItem(id){if(confirm('Remove from collection?')){await api('DELETE','/api/collection/'+id);location.reload()}}
 async function setPrice(id,cur){const v=prompt('Manual price ('+cur+'):');if(v===null||isNaN(parseFloat(v)))return;patchItem(id,{manual_price:parseFloat(v)})}
@@ -25,7 +26,7 @@ async function setCurrency(c){
 async function checkCheapest(n){n=(n||'').trim();if(!n)return;try{const r=await api('POST','/api/cheapest/check?set_num='+encodeURIComponent(n));toast('Cheapest: '+r.value.toFixed(2)+' '+r.currency);setTimeout(()=>location.reload(),900)}catch(e){}}
 async function fetchPL(btn){const sets=JSON.parse(btn.dataset.sets);const r=await api('POST','/api/cheapest/batch',{set_nums:sets});
   toast('Fetching '+r.count+' prices, about '+r.count+' s…');setTimeout(()=>location.reload(),Math.min(r.count*1200+1500,60000))}
-async function addSetFigs(sn,btn){const cond=btn.closest('p,.foot').querySelector('select.cond').value;
+async function addSetFigs(sn,btn){const cond=btn.closest('p,.foot,.addall').querySelector('select.cond').value;
   const r=await api('POST','/api/collection/set-minifigs',{set_num:sn,condition:cond});
   showBulk(r)}
 function showBulk(r){const lines=r.names.length?r.names.map(n=>'+ '+n):['Nothing new: all minifigures were already in your collection'];

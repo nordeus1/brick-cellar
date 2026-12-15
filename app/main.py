@@ -120,7 +120,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
         names[m["item_id"]] = o.name if o else m["item_id"]
     return templates.TemplateResponse(request, "index.html", dict(to_find=to_find, chart=chart, names=names,
         gainers=[m for m in reversed(mv) if m["pct"] > 0][:5], losers=[m for m in mv if m["pct"] < 0][:5],
-        n_sets=n_sets, n_figs=n_figs, value=value, missing=missing, spent=round(spent or 0, 2),
+        n_sets=n_sets, n_figs=n_figs, value=value, missing=missing, n_missing=_n_missing(db), spent=round(spent or 0, 2),
         recent=[enrich(db, c) for c in recent], catalog=db.query(BrickSet).count(),
         last_sync=meta(db, "last_sync"), syncing=sync.status))
 
@@ -308,6 +308,10 @@ def minifig_detail(request: Request, fig_num: str, db: Session = Depends(get_db)
         price_used=prices.best_price(db, "minifig", fig_num, "used"), history=_history_chart(db, "minifig", fig_num)))
 
 
+def _n_missing(db) -> int:
+    return sum(n for _, n in completeness(db)["to_find"].values())
+
+
 @app.get("/collection", response_class=HTMLResponse)
 def collection_page(request: Request, kind: str = "", sort: str = "added", db: Session = Depends(get_db)):
     qs = db.query(CollectionItem)
@@ -337,8 +341,9 @@ def missing_page(request: Request, db: Session = Depends(get_db)):
             st = db.get(BrickSet, sn)
             rows.append({"set": st, "need": e["need"], "have": e["have"], "missing": e["missing"]})
     rows.sort(key=lambda r: (-len(r["missing"]), r["set"].name if r["set"] else ""))
+    to_find = sum(n for _, n in comp["to_find"].values())
     return templates.TemplateResponse(request, "missing.html", dict(
-        rows=rows, to_find=sum(n for _, n in comp["to_find"].values()), kinds=len(comp["to_find"])))
+        rows=rows, to_find=to_find, n_missing=to_find, kinds=len(comp["to_find"]), tab="missing", sort="added", kind=""))
 
 
 @app.get("/cheapest", response_class=HTMLResponse)

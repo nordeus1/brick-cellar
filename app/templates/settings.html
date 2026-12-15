@@ -1,28 +1,64 @@
 {% extends "base.html" %}{% block content %}
 <h1>Settings</h1>
-<div class="stat"><h3>Catalog (Rebrickable CSV dumps)</h3>
-<p>Last sync: {{ last_sync or 'never' }}. {% if syncing.running %}Running: {{ syncing.step }}…{% endif %}{% if syncing.error %}<br><b>Error:</b> {{ syncing.error }}{% endif %}</p>
-<button onclick="startSync()">Sync now</button></div><br>
-<div class="stat"><h3>API keys</h3>
-<p class="muted">Keys saved here are stored <b>encrypted</b> (AES-256-GCM, key derived with scrypt and a random salt per key from <code>BRICKS_MASTER_KEY</code>). They are never shown again and are not readable in the database or in downloaded backups. A key saved here overrides one from <code>/etc/brick-cellar.env</code>.</p>
-{% if not secrets_ok %}<p><b>Saving is disabled:</b> <code>BRICKS_MASTER_KEY</code> is not set. Run <code>update.sh</code> (it adds one) and restart.</p>{% endif %}
-{% if not login_enabled %}<p><b>Login is off,</b> so anyone who can open this page could replace your keys. Set a password first.</p>{% endif %}
-<div class="tablewrap"><table><tr><th>Key</th><th>Status</th><th>New value</th><th></th></tr>
-{% for r in secret_rows %}<tr><td>{{ r.label }}<br><span class="muted">{{ r.name }}</span></td>
-<td>{% if r.source=='ui' %}saved in the UI<br><span class="muted">{{ r.updated.strftime('%Y-%m-%d %H:%M') }} UTC</span>{% elif r.source=='env' %}from the env file{% else %}<span class="muted">not set</span>{% endif %}</td>
-<td><input type="password" id="sec-{{ r.name }}" autocomplete="new-password" placeholder="paste value" style="width:100%" {{ 'disabled' if not secrets_ok }}></td>
-<td><button onclick="saveSecret('{{ r.name }}')" {{ 'disabled' if not secrets_ok }}>Save</button>{% if r.source=='ui' %} <button class="ghost" onclick="removeSecret('{{ r.name }}')">Remove</button>{% endif %}</td></tr>{% endfor %}</table></div>
-<p class="muted">Rebrickable: needed for MOCs and BrickLink minifigure mapping. BrickLink: all four values are needed for prices. Price providers: {% for n,ok in providers %}<b>{{ n }}</b> {{ 'ready' if ok else 'not configured' }}{{ ', ' if not loop.last }}{% endfor %}.</p></div>
-<br><div class="stat"><h3>Prices and currency</h3>
-<p>Display currency: <b>{{ display_cur() }}</b> (change it in the top bar). Exchange rates come from the National Bank of Poland (NBP, table A, mid rate){% if rate_date() %}, effective {{ rate_date() }}{% endif %}{% if not rates_ok %} — <b>rates are not available right now</b>{% endif %}.
-Purchase and manual prices are stored in the base currency <b>{{ currency }}</b> and converted for display only.</p>
-<p class="muted">Prices of owned items are refreshed daily by the background job and the history feeds the charts.</p></div>
-<br><div class="stat"><h3>Security</h3>
-<p>{% if login_enabled %}Login is <b>on</b>. Change the password with <code>BRICKS_PASSWORD</code> in <code>/etc/brick-cellar.env</code>.{% else %}<b>Login is off.</b> Anyone who can reach this page can change your collection. Set <code>BRICKS_PASSWORD</code> in <code>/etc/brick-cellar.env</code> and restart.{% endif %}</p></div><br>
-<div class="stat"><h3>Backups</h3>
-<p>Automatic daily backup: <b>{{ 'on' if auto_backup else 'off' }}</b> (last: {{ last_backup or 'never' }}). Catalog auto-sync: <b>{{ ('every ' ~ auto_sync_days ~ ' days') if auto_sync_days else 'off' }}</b>.</p>
+<nav class="setnav" aria-label="Settings sections">
+<a class="btn ghost" href="#keys">API keys</a><a class="btn ghost" href="#prices">Prices &amp; currency</a><a class="btn ghost" href="#catalog">Catalog</a>
+<a class="btn ghost" href="#backups">Backups</a><a class="btn ghost" href="#security">Security</a></nav>
+
+{% macro keyrow(r, hint) %}<div class="keyrow"><div><b>{{ r.label }}</b><small>{{ r.name }}</small></div>
+<div><input type="password" id="sec-{{ r.name }}" autocomplete="new-password" placeholder="{{ 'replace saved value' if r.source else 'paste value' }}" {{ 'disabled' if not secrets_ok }}>
+<small>{% if r.source=='ui' %}<span class="pill ok">saved</span> {{ r.updated.strftime('%Y-%m-%d %H:%M') }} UTC{% elif r.source=='env' %}<span class="pill ok">from env file</span>{% else %}<span class="pill warn">not set</span>{% endif %}{% if hint %} · {{ hint }}{% endif %}</small></div>
+<div><button onclick="saveSecret('{{ r.name }}')" {{ 'disabled' if not secrets_ok }}>Save</button>{% if r.source=='ui' %} <button class="ghost" onclick="removeSecret('{{ r.name }}')">Remove</button>{% endif %}</div></div>{% endmacro %}
+{% set rows = {} %}{% for r in secret_rows %}{% set _ = rows.update({r.name: r}) %}{% endfor %}
+{% set bl_ok = rows.BRICKLINK_CONSUMER_KEY.source and rows.BRICKLINK_CONSUMER_SECRET.source and rows.BRICKLINK_TOKEN.source and rows.BRICKLINK_TOKEN_SECRET.source %}
+
+<section class="sec" id="keys"><h2>API keys</h2>
+<p class="lead">Optional. The app works without any key; keys unlock BrickLink prices and Rebrickable extras.</p>
+{% if not secrets_ok %}<div class="note"><b>Saving is disabled:</b> <code>BRICKS_MASTER_KEY</code> is not set. Run <code>update.sh</code> (it adds one) and restart the service.</div>{% endif %}
+{% if not login_enabled %}<div class="note"><b>Login is off,</b> so anyone who can open this page could replace your keys. Turn on the password first (see Security).</div>{% endif %}
+
+<div class="provider"><header><b>Rebrickable</b>{% if rows.REBRICKABLE_API_KEY.source %}<span class="pill ok">ready</span>{% else %}<span class="pill warn">no key</span>{% endif %}<span class="muted">Used for: alternate builds (MOCs) on set pages, mapping minifigures to BrickLink ids</span></header>
+{{ keyrow(rows.REBRICKABLE_API_KEY) }}
+<details class="how"><summary>How to get a Rebrickable API key</summary><ol>
+<li>Sign in (or create a free account) at <a href="https://rebrickable.com" target="_blank" rel="noopener"><u>rebrickable.com</u></a>.</li>
+<li>Open your account <b>Settings</b> and go to the <b>API</b> section (see <a href="https://rebrickable.com/api/" target="_blank" rel="noopener"><u>rebrickable.com/api</u></a>). Generate a key if you don't have one yet.</li>
+<li>Copy the key (a long string of letters and digits) and paste it above, then press <b>Save</b>.</li>
+</ol><p class="muted">The key is for personal use and rate limited; BrickCellar caches MOC lists for a week to stay well below the limit. The catalog itself does not need a key.</p></details></div>
+
+<div class="provider"><header><b>BrickLink</b>{% if bl_ok or providers|selectattr('0','equalto','bricklink')|selectattr('1')|list %}<span class="pill ok">ready</span>{% else %}<span class="pill warn">needs all 4 values</span>{% endif %}<span class="muted">Used for: market prices (6-month sold average)</span></header>
+{{ keyrow(rows.BRICKLINK_CONSUMER_KEY, 'Consumer Key') }}{{ keyrow(rows.BRICKLINK_CONSUMER_SECRET, 'Consumer Secret') }}{{ keyrow(rows.BRICKLINK_TOKEN, 'Token Value') }}{{ keyrow(rows.BRICKLINK_TOKEN_SECRET, 'Token Secret') }}
+<details class="how"><summary>How to get BrickLink API keys</summary><ol>
+<li>Sign in to <a href="https://www.bricklink.com" target="_blank" rel="noopener"><u>bricklink.com</u></a> and open the <a href="https://www.bricklink.com/v2/api/register_consumer.page" target="_blank" rel="noopener"><u>API consumer registration page</u></a>.</li>
+<li>Add a new consumer: give it a name (for example <i>BrickCellar</i>) and fill in the form.</li>
+<li><b>IP address and mask:</b> BrickLink only accepts requests from the address you register. Enter the <b>public IP</b> of the network your container goes out through (look it up with <code>curl ifconfig.me</code> inside the container). To allow any address enter <code>0.0.0.0</code> for both fields, which is easier but means anyone holding the keys could use them.</li>
+<li>After saving, BrickLink shows four values: <b>Consumer Key</b>, <b>Consumer Secret</b>, <b>Token Value</b> and <b>Token Secret</b>. Paste each into the matching field above and press <b>Save</b> on each.</li>
+</ol><p class="muted">If prices stop with an IP error later, your public IP changed: update it on the BrickLink page. Prices need <b>all four</b> values.</p></details></div>
+
+<div class="provider"><header><b>No key needed</b></header>
+<p class="muted" style="margin:0">Catalog (Rebrickable CSV dumps), cheapest prices in Polish shops (promoklocki.pl) and exchange rates (National Bank of Poland) work without any account.</p></div>
+
+<p class="muted">Keys are stored <b>encrypted</b> (AES-256-GCM, key derived with scrypt and a random salt per value from <code>BRICKS_MASTER_KEY</code>). They are never shown again and are not readable in the database or in downloaded backups. A key saved here overrides the same variable in <code>/etc/brick-cellar.env</code>.</p></section>
+
+<section class="sec" id="prices"><h2>Prices &amp; currency</h2>
+<p class="lead">Prices are refreshed once a day for everything in your collection and on the cheapest list.</p>
+<dl class="kv"><dt>Display currency</dt><dd><b>{{ display_cur() }}</b> (change it in the top bar; each browser remembers its own)</dd>
+<dt>Base currency</dt><dd><b>{{ currency }}</b>: purchase and manual prices are stored in it and converted for display</dd>
+<dt>Exchange rates</dt><dd>National Bank of Poland, table A mid rate{% if rate_date() %}, effective {{ rate_date() }}{% endif %}{% if not rates_ok %} <span class="pill warn">rates not available right now</span>{% endif %}</dd>
+<dt>Price providers</dt><dd>{% for n,ok in providers %}<b>{{ n }}</b> {{ 'ready' if ok else 'not configured' }}{{ ', ' if not loop.last }}{% endfor %}</dd></dl></section>
+
+<section class="sec" id="catalog"><h2>Catalog</h2>
+<p class="lead">Sets and minifigures come from the Rebrickable CSV dumps and are refreshed automatically{% if auto_sync_days %} every {{ auto_sync_days }} days{% endif %}.</p>
+<p>Last sync: <b>{{ last_sync or 'never' }}</b>{% if syncing.running %} · running: {{ syncing.step }}…{% endif %}{% if syncing.error %}<br><span class="pill warn">Error</span> {{ syncing.error }}{% endif %}</p>
+<button onclick="startSync()">Sync now</button></section>
+
+<section class="sec" id="backups"><h2>Backups</h2>
+<p class="lead">Automatic daily backup: <b>{{ 'on' if auto_backup else 'off' }}</b> (last: {{ last_backup or 'never' }}). Backups contain only encrypted API keys.</p>
 <p><a class="btn" href="/api/backup">Download backup</a> <button class="ghost" onclick="backupNow()">Save a backup in the container</button></p>
 {% if backups %}<ul>{% for b in backups %}<li>{{ b.name }} · {{ b.size_mb }} MB · {{ b.time }}</li>{% endfor %}</ul>{% endif %}
-<p class="muted">Restore: stop the service, copy a backup over <code>{{ data_dir }}/bricks.db</code>, start it again.</p></div>
-<p class="muted">Version {{ version }} · data dir {{ data_dir }}</p>
+<p class="muted">Restore: stop the service, copy a backup over <code>{{ data_dir }}/bricks.db</code>, start it again. Keep <code>/etc/brick-cellar.env</code> too, it holds the master key.</p></section>
+
+<section class="sec" id="security"><h2>Security</h2>
+{% if login_enabled %}<p><span class="pill ok">Login on</span> Change the password with <code>BRICKS_PASSWORD</code> in <code>/etc/brick-cellar.env</code>, then restart the service.</p>
+{% else %}<p><span class="pill warn">Login off</span> Anyone who can reach this page can change your collection and keys. Set <code>BRICKS_PASSWORD</code> in <code>/etc/brick-cellar.env</code> and run <code>systemctl restart brick-cellar</code>.</p>{% endif %}</section>
+
+<p class="muted">BrickCellar {{ version }} · data dir {{ data_dir }}</p>
 {% endblock %}

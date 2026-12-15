@@ -77,6 +77,8 @@ Locations: code `/opt/brick-cellar`, data `/var/lib/brick-cellar` (database `bri
 
 ### API keys
 
+Settings has step-by-step instructions for getting a Rebrickable key and the four BrickLink values.
+
 Enter Rebrickable and BrickLink keys in **Settings → API keys**. They are stored encrypted in the database (AES-256-GCM; key derived with scrypt from `BRICKS_MASTER_KEY` plus a random salt per value), are never shown again, and do not appear in the database file or in downloaded backups. A key saved in the UI overrides the same variable in `/etc/brick-cellar.env`, so after saving you can delete it from that file. This protects against leaked backups and database copies, not against someone with root access to the container (the master key lives in the env file, readable by root and the service). Turn on the login password before storing keys.
 
 ## Update

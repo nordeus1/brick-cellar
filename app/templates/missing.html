@@ -1,12 +1,24 @@
 {% extends "base.html" %}{% block content %}
-<h1>Minifigures to find</h1>
-<p class="muted">Minifigures that come with the sets you own but that you haven't added as owned yet ({{ to_find }} figure{{ '' if to_find==1 else 's' }}, {{ kinds }} different).
-Adding a minifigure to your collection (from here, a set page or the Minifigures list) removes it from this list.</p>
-{% if not rows %}<p>{% if to_find==0 %}Nothing missing. 🎉{% endif %} Own some sets first, or every minifigure of your sets is already in your collection.</p>{% endif %}
-{% for r in rows %}<div class="stat" style="margin-bottom:14px">
-<h3><a href="/sets/{{ r.set.set_num }}">{{ r.set.name }}</a> <span class="muted" style="font-size:14px">{{ r.set.set_num|short_num }} · {{ r.have }} of {{ r.need }} minifigures owned</span></h3>
-<div class="grid">{% for fig, n in r.missing %}
-<div class="card"><a href="/minifigs/{{ fig.fig_num }}"><div class="img"><img {{ img_attrs(fig.img_url, fig.fig_num) }} loading="lazy" alt=""></div></a>
-<div class="body"><div class="name">{{ fig.name }}</div><span class="muted">{{ fig.fig_num }} · missing ×{{ n }}</span></div>
-<div class="foot"><select class="cond"><option>new</option><option>used</option></select><button onclick="addItem('minifig','{{ fig.fig_num }}',this)">+ Add</button></div></div>{% endfor %}</div></div>{% endfor %}
+<h1>My collection</h1>
+<div class="bar2">{% include '_coltabs.html' %}</div>
+{% if not rows %}
+<div class="stat empty"><b>{% if to_find==0 %}Nothing left to find 🎉{% else %}No sets yet{% endif %}</b>
+<p class="muted">Every minifigure that comes with the sets you own is already in your collection. Add sets from <a href="/sets"><u>Sets</u></a> and their minifigures show up here until you add them.</p></div>
+{% else %}
+<p class="muted">{{ to_find }} minifigure{{ '' if to_find==1 else 's' }} from {{ rows|length }} of your sets {{ 'is' if to_find==1 else 'are' }} not in your collection yet ({{ kinds }} different). Adding one removes it from this list.</p>
+<div class="bar2"><input id="cfilter" type="search" placeholder="Filter by set or minifigure…" oninput="filterCollection(this.value)"></div>
+{% for r in rows %}<section class="stat setblock citem" data-search="{{ ((r.set.name if r.set else '') ~ ' ' ~ (r.set.set_num if r.set else '') ~ ' ' ~ (r.missing|map(attribute=0)|map(attribute='name')|join(' ')))|lower }}">
+<header class="sethead">
+{% if r.set %}<a href="/sets/{{ r.set.set_num }}" class="thumb"><img {{ img_attrs(r.set.img_url, r.set.set_num) }} loading="lazy" alt=""></a>
+<div class="grow"><a class="name" href="/sets/{{ r.set.set_num }}"><b>{{ r.set.name }}</b></a><br><span class="muted">{{ r.set.set_num|short_num }} · {{ r.have }} of {{ r.need }} minifigures owned</span>
+<div class="progress" title="{{ r.have }} of {{ r.need }}"><i style="width:{{ (100*r.have/r.need)|round|int if r.need else 0 }}%"></i></div></div>
+<span class="addall"><select class="cond"><option>new</option><option>used</option></select> <button onclick="addSetFigs('{{ r.set.set_num }}',this)">+ Add all {{ r.missing|length }}</button></span>{% endif %}
+</header>
+<div class="cgrid small flat">{% for fig, n in r.missing %}
+<div class="card tile"><a href="/minifigs/{{ fig.fig_num }}" class="cimg"><img {{ img_attrs(fig.img_url, fig.fig_num) }} loading="lazy" alt=""></a>
+<div class="body"><a class="name" href="/minifigs/{{ fig.fig_num }}" title="{{ fig.name }}">{{ fig.name }}</a><span class="muted">{{ fig.fig_num }}{% if n>1 %} · need ×{{ n }}{% endif %}</span></div>
+<div class="foot"><select class="cond"><option>new</option><option>used</option></select><button onclick="addItem('minifig','{{ fig.fig_num }}',this)">+ Add</button></div></div>{% endfor %}</div>
+</section>{% endfor %}
+<p id="nomatch" class="muted" hidden>Nothing matches the filter.</p>
+{% endif %}
 {% endblock %}

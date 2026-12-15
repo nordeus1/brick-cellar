@@ -25,7 +25,7 @@ LABELS = {
     "REBRICKABLE_API_KEY": "Rebrickable API key",
     "BRICKLINK_CONSUMER_KEY": "BrickLink consumer key",
     "BRICKLINK_CONSUMER_SECRET": "BrickLink consumer secret",
-    "BRICKLINK_TOKEN": "BrickLink token",
+    "BRICKLINK_TOKEN": "BrickLink token value",
     "BRICKLINK_TOKEN_SECRET": "BrickLink token secret",
 }
 NAMES = list(LABELS)
