@@ -109,3 +109,6 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .badge{font-weight:650;letter-spacing:.01em}
 .progress i{background:var(--ok)}
 .note{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent2)}
+
+.missingcard{border-style:dashed;opacity:.92}.missingcard .img{background:var(--bg)}
+.card a.name{display:block}

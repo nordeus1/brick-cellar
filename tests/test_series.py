@@ -1,0 +1,57 @@
+import os
+import tempfile
+
+os.environ.setdefault("BRICKS_DATA_DIR", tempfile.mkdtemp())
+os.environ["BRICKS_SYNC_ON_START"] = "0"
+os.environ["BRICKS_SCHEDULER"] = "0"
+
+from fastapi.testclient import TestClient  # noqa: E402
+from app.db import SessionLocal  # noqa: E402
+from app.main import _natural, app  # noqa: E402
+from app.models import BrickSet, Minifig, SetMinifig, Theme  # noqa: E402
+
+
+def test_natural_sort_orders_series_numbers():
+    labels = ["Series 29", "Series 3", "Series 100", "Series 4"]
+    assert sorted(labels, key=_natural) == ["Series 3", "Series 4", "Series 29", "Series 100"]
+
+
+def test_series_pages_filters_and_bulk_add():
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.add_all([Theme(id=700, name="Collectible Minifigures"), Theme(id=701, name="Series 29", parent_id=700),
+                        Theme(id=702, name="Series 3", parent_id=700),
+                        BrickSet(set_num="71045-1", name="Pack 29a", year=2024, theme_id=701),
+                        BrickSet(set_num="71046-1", name="Pack 29b", year=2024, theme_id=701),
+                        BrickSet(set_num="8803-1", name="Pack 3a", year=2010, theme_id=702)])
+            db.commit()
+            db.add_all([Minifig(fig_num="fig-7001", name="Cyclist"), Minifig(fig_num="fig-7002", name="Dino"),
+                        Minifig(fig_num="fig-7003", name="Pirate")])
+            db.commit()
+            db.add_all([SetMinifig(set_num="71045-1", fig_num="fig-7001", quantity=1),
+                        SetMinifig(set_num="71046-1", fig_num="fig-7002", quantity=1),
+                        SetMinifig(set_num="8803-1", fig_num="fig-7003", quantity=1)])
+            db.commit()
+        # list: series filter, sort by series, series shown on cards
+        page = c.get("/minifigs?theme=701").text
+        assert "Cyclist" in page and "Dino" in page and "Pirate" not in page and "Collectible Minifigures › Series 29" in page
+        page = c.get("/minifigs?theme=700&sort=series&dir=asc").text          # parent includes its sub-series
+        assert page.index("Pirate") < page.index("Cyclist")                  # Series 3 before Series 29
+        assert "By series" in page and "Add all minifigures of" in page
+        # overview
+        assert c.post("/api/collection", json={"kind": "minifig", "item_id": "fig-7001"}).status_code == 200
+        ov = c.get("/series?q=series 29").text
+        assert "1 / 2" in ov and "Series 3<" not in ov
+        assert "Pirate" not in ov and "1 missing" in ov
+        assert "1 / 2" not in c.get("/series?state=complete").text
+        assert "Series 29" in c.get("/series?state=progress").text
+        # detail
+        det = c.get("/series/701?show=missing").text
+        assert "Dino" in det and "Cyclist" not in det and "Missing" in det and "1 of 2" in det
+        assert "Cyclist" in c.get("/series/701?show=owned").text
+        assert c.get("/series/99999").status_code == 404
+        assert "Series 29" in c.get("/minifigs/fig-7001").text
+        # add all missing in the series
+        r = c.post("/api/collection/series-minifigs", json={"theme_id": 701}).json()
+        assert r["added"] == 1 and "Dino" in r["names"][0]
+        assert "2 of 2" in c.get("/series/701").text and "complete" in c.get("/series?q=series 29").text

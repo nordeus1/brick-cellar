@@ -27,7 +27,8 @@ async function addItem(kind,id,btn){
   const r=await api('POST','/api/collection',{kind,item_id:id,quantity:1,condition:cond});
   popup('Added to your collection',[(r.name||id)+' · '+cond+' · you now own ×'+r.quantity],2500);
   const card=btn.closest('.card');const b=card?.querySelector('.badge');if(b){b.hidden=false;b.textContent='Owned'}
-  if(card&&card.classList.contains('tile')){card.remove()}}
+  if(card&&card.classList.contains('tile')){card.remove()}
+  if(card&&card.classList.contains('missingcard')){card.classList.remove('missingcard');const p=card.querySelector('.pill');if(p){p.className='badge';p.textContent='Collected'}card.querySelector('.foot')?.remove()}}
 async function patchItem(id,body,msg){await api('PATCH','/api/collection/'+id,body);reloadWith(msg||(body.quantity!==undefined?'Quantity set to '+body.quantity:'Saved'))}
 async function delItem(id){if(confirm('Remove from collection?')){await api('DELETE','/api/collection/'+id);reloadWith('Removed from your collection')}}
 async function setPrice(id,cur){const v=prompt('Manual price ('+cur+'):');if(v===null||isNaN(parseFloat(v)))return;patchItem(id,{manual_price:parseFloat(v)},'Manual price saved')}

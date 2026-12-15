@@ -6,6 +6,7 @@
 <p><select class="cond"><option>new</option><option>used</option></select> <button onclick="addItem('minifig','{{ m.fig_num }}',this)">+ Add to collection</button></p>
 {% for label, svg in history %}<h3>Price history · {{ label }}</h3>{{ svg }}{% endfor %}
 <p><a class="btn ghost" href="https://rebrickable.com/minifigs/{{ m.fig_num }}/" target="_blank" rel="noopener">Rebrickable ↗</a></p>
+{% if series %}<p>Series: {% for tid, lab in series %}<a class="badge alt" href="/series/{{ tid }}">{{ lab }}</a> {% endfor %}</p>{% endif %}
 <h2>Appears in</h2>{% if sets %}<div class="grid">{% for s,q in sets %}
 <a href="/sets/{{ s.set_num }}" class="card"><div class="img"><img {{ img_attrs(s.img_url, s.set_num) }} loading="lazy"></div>
 <div class="body"><div class="name">{{ s.name }}</div><span class="muted">{{ s.set_num|short_num }} · {{ s.year }} · ×{{ q }}</span></div></a>{% endfor %}</div>
