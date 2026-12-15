@@ -13,3 +13,9 @@ async function delItem(id){if(confirm('Remove from collection?')){await api('DEL
 async function setPrice(id,cur){const v=prompt('Manual price ('+cur+'):');if(v===null||isNaN(parseFloat(v)))return;patchItem(id,{manual_price:parseFloat(v)})}
 async function refreshPrices(){try{const r=await api('POST','/api/prices/refresh');toast('Price refresh started');setTimeout(()=>location.reload(),5000)}catch(e){}}
 async function startSync(){await api('POST','/api/sync');toast('Catalog sync started');setTimeout(()=>location.reload(),3000)}
+// Image fallback chain: try each alternative source in data-alt, then show a "no image" placeholder.
+function imgFail(el){
+  const alts=(el.dataset.alt||'').split('|').filter(Boolean);
+  if(alts.length){el.dataset.alt=alts.slice(1).join('|');el.src=alts[0];return}
+  el.onerror=null;
+  const ph=document.createElement('span');ph.className='ph';ph.textContent='no image';el.replaceWith(ph)}

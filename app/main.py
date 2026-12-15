@@ -8,6 +8,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
@@ -38,8 +39,18 @@ def img_src(url: str | None, num: str) -> str:
     return url or f"https://cdn.rebrickable.com/media/sets/{num}.jpg"
 
 
+def img_attrs(url: str | None, num: str) -> Markup:
+    """src plus fallbacks for <img>: Rebrickable first, then Brickset and BrickLink for sets.
+    The browser walks data-alt on error (see imgFail in app.js) and finally shows a placeholder."""
+    alts = [] if num.startswith("fig-") else [
+        f"https://images.brickset.com/sets/images/{num}.jpg",
+        f"https://img.bricklink.com/ItemImage/SN/0/{num}.png"]
+    return Markup('src="{}" data-alt="{}" referrerpolicy="no-referrer" onerror="imgFail(this)"').format(
+        img_src(url, num), "|".join(alts))
+
+
 templates.env.filters["short_num"] = short_num
-templates.env.globals.update(version=config.VERSION, currency=config.CURRENCY, img_src=img_src)
+templates.env.globals.update(version=config.VERSION, currency=config.CURRENCY, img_src=img_src, img_attrs=img_attrs)
 
 
 @asynccontextmanager

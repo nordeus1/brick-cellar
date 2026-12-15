@@ -29,3 +29,4 @@ td img{width:56px;height:42px;object-fit:contain;background:#fff;border-radius:4
 #toast{position:fixed;bottom:20px;right:20px;background:#111;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:.3s}
 #toast.on{opacity:1}
 .detail{display:grid;grid-template-columns:minmax(240px,420px) 1fr;gap:24px}@media(max-width:700px){.detail{grid-template-columns:1fr}}
+.ph{color:var(--muted);font-size:12px}

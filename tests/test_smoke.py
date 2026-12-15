@@ -37,6 +37,8 @@ def test_flow():
         body = c.get("/sets?q=falcon").text
         assert "75192 ·" in body and "75192-1 ·" not in body          # number shown without the -1 suffix
         assert "cdn.rebrickable.com/media/sets/75192-1.jpg" in body    # image fallback when img_url is empty
+        assert "images.brickset.com/sets/images/75192-1.jpg" in body and "img.bricklink.com/ItemImage/SN/0/75192-1.png" in body
+        assert "fig-000001" in c.get("/minifigs").text
         assert "/sets?q=75192" and "Millennium" in c.get("/sets?q=75192").text   # search by bare number
         r = c.post("/api/collection", json={"kind": "set", "item_id": "75192-1", "purchase_price": 500})
         assert r.status_code == 200
