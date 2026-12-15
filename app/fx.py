@@ -2,6 +2,7 @@
 import json
 import logging
 import threading
+from contextvars import ContextVar
 import time
 
 import requests
@@ -14,7 +15,7 @@ log = logging.getLogger("fx")
 NBP_URL = "https://api.nbp.pl/api/exchangerates/tables/A/?format=json"
 TTL = 12 * 3600
 _lock = threading.Lock()
-_cache: dict = {"rates": None, "at": 0.0, "display": None, "display_at": 0.0}
+_cache: dict = {"rates": None, "at": 0.0}
 COMMON = ["PLN", "EUR", "USD", "GBP", "CHF", "CZK"]
 
 
@@ -68,25 +69,22 @@ def rate_date() -> str:
     return r.get("_date", "")
 
 
+_current: ContextVar = ContextVar("display_currency", default=None)
+COOKIE = "bricks_cur"
+
+
+def use_currency(code: str | None) -> None:
+    """Set the display currency for the current request (the browser keeps its choice in a cookie)."""
+    _current.set(code if code in options() else None)
+
+
 def display_currency() -> str:
-    now = time.time()
-    if _cache["display"] and now - _cache["display_at"] < 3:
-        return _cache["display"]
-    with SessionLocal() as db:
-        cur = get_meta(db, "display_currency") or config.CURRENCY
-    _cache.update(display=cur, display_at=now)
-    return cur
-
-
-def set_display_currency(code: str) -> None:
-    with SessionLocal() as db:
-        set_meta(db, "display_currency", code)
-    _cache.update(display=code, display_at=time.time())
+    return _current.get() or config.DISPLAY_CURRENCY
 
 
 def options() -> list[str]:
     seen, out = set(), []
-    for c in [config.CURRENCY, *COMMON]:
+    for c in [config.DISPLAY_CURRENCY, config.CURRENCY, *COMMON]:
         if c not in seen:
             seen.add(c)
             out.append(c)
