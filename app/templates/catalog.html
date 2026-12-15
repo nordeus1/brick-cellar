@@ -1,6 +1,8 @@
 {% extends "base.html" %}{% block content %}
 <h1>{{ title }} <span class="muted" style="font-size:16px">{{ total }} results</span></h1>
-<form class="bar" method="get"><input name="q" value="{{ q }}" placeholder="Search by name or number…" autofocus>
+{% if kind=='set' %}<p><a class="btn {{ '' if tab!='upcoming' else 'ghost' }}" href="?tab=released&q={{ q|urlencode }}&theme={{ theme or '' }}">Released</a>
+<a class="btn {{ 'ghost' if tab!='upcoming' else '' }}" href="?tab=upcoming&q={{ q|urlencode }}&theme={{ theme or '' }}">Upcoming</a></p>{% endif %}
+<form class="bar" method="get">{% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}<input name="q" value="{{ q }}" placeholder="Search by name or number…" autofocus>
 {% if themes %}<select name="theme"><option value="">All themes</option>{% for t in themes %}<option value="{{ t.id }}" {{ 'selected' if t.id==theme }}>{{ t.name }}</option>{% endfor %}</select>{% endif %}
 <button>Search</button></form>
 {% if not items %}<p class="muted">No results.{% if total==0 and not q %} The catalog may still be syncing — see Settings.{% endif %}</p>{% endif %}
@@ -9,7 +11,7 @@
 <div class="body"><div class="name">{{ it.name }}</div><span class="muted">{{ it.id|short_num if kind=='set' else it.id }} · {{ it.sub }}</span>
 <span class="badge" {{ 'hidden' if it.id not in owned }}>Owned{% if owned.get(it.id,0)>1 %} ×{{ owned[it.id] }}{% endif %}</span></div>
 <div class="foot"><select class="cond"><option>new</option><option>used</option></select><button onclick="addItem('{{ kind }}','{{ it.id }}',this)">+ Add</button></div></div>{% endfor %}</div>
-<div class="pager">{% if page>1 %}<a class="btn ghost" href="?q={{ q|urlencode }}&theme={{ theme or '' }}&page={{ page-1 }}">← Prev</a>{% endif %}
+<div class="pager">{% if page>1 %}<a class="btn ghost" href="?tab={{ tab or '' }}&q={{ q|urlencode }}&theme={{ theme or '' }}&page={{ page-1 }}">← Prev</a>{% endif %}
 <span class="muted">Page {{ page }} / {{ pages or 1 }}</span>
-{% if page<pages %}<a class="btn ghost" href="?q={{ q|urlencode }}&theme={{ theme or '' }}&page={{ page+1 }}">Next →</a>{% endif %}</div>
+{% if page<pages %}<a class="btn ghost" href="?tab={{ tab or '' }}&q={{ q|urlencode }}&theme={{ theme or '' }}&page={{ page+1 }}">Next →</a>{% endif %}</div>
 {% endblock %}
