@@ -112,3 +112,5 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 
 .missingcard{border-style:dashed;opacity:.92}.missingcard .img{background:var(--bg)}
 .card a.name{display:block}
+
+.fx{border-bottom:1px dotted var(--muted);cursor:help}.fxnote{font-size:12px;color:var(--nav-fg);opacity:.8;white-space:nowrap}

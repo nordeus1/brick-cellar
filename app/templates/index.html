@@ -8,7 +8,7 @@
 <a class="stat" href="/missing"><span class="muted">Minifigures to find</span><b>{{ to_find }}</b><span class="muted">from sets you own</span></a>
 <div class="stat"><span class="muted">Total spent</span><b>{{ money(spent) }}</b></div></div>
 {% if catalog == 0 %}<div class="stat">Catalog is empty — {% if syncing.running %}sync running ({{ syncing.step }})… refresh in a minute.{% else %}<button onclick="startSync()">Download catalog now</button>{% endif %}</div>
-{% else %}<p class="muted">Catalog: {{ catalog }} sets · last sync {{ last_sync or 'never' }}</p>{% endif %}
+{% else %}<p class="muted">Catalog: {{ catalog }} sets · last sync {{ (last_sync|local) or 'never' }}</p>{% endif %}
 <h2>Collection value over time</h2><div class="stat">{{ chart }}</div>
 {% if gainers or losers %}<h2>Price changes, last 30 days</h2><div class="stats">
 {% for title, lst in (('Biggest gainers', gainers), ('Biggest drops', losers)) %}{% if lst %}<div class="stat"><h3>{{ title }}</h3><ul>

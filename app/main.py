@@ -20,7 +20,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import alerts, auth, backup, charts, cheapest, config, diagnostics, fx, mocs, prices, retirement, secrets_store, scheduler, sync, updates, valuation
+from . import alerts, auth, backup, charts, cheapest, config, diagnostics, fx, mocs, prices, retirement, secrets_store, scheduler, sync, timefmt, updates, valuation
 from .db import SessionLocal, get_db, init_db
 from .models import (BrickSet, CollectionItem, Meta, Minifig, Price, PriceHistory, SetMinifig, SetRetirement, Theme,
                      ValueSnapshot)
@@ -58,8 +58,9 @@ def img_attrs(url: str | None, num: str) -> Markup:
 
 
 templates.env.filters["short_num"] = short_num
+templates.env.filters["local"] = timefmt.local
 templates.env.globals.update(version=config.VERSION, currency=config.CURRENCY, img_src=img_src, img_attrs=img_attrs,
-                            login_on=auth.enabled, money=fx.money, display_cur=fx.display_currency,
+                            login_on=auth.enabled, money=fx.money, rate_note=fx.rate_note, display_cur=fx.display_currency,
                             currency_options=fx.options, rate_date=fx.rate_date, short=short_num)
 
 

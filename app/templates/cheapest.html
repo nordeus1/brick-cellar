@@ -5,7 +5,7 @@
 <div class="stats">
 <div class="stat"><span class="muted">Sets on the list</span><b>{{ rows|length }}</b><span class="muted">{{ n_owned }} owned</span></div>
 <div class="stat" id="laststat"><span class="muted">Last refresh</span>
-{% if last_at %}<b style="font-size:20px">{{ last_at.strftime('%Y-%m-%d %H:%M') }} UTC</b>
+{% if last_at %}<b style="font-size:20px">{{ last_at|local }}</b>
 {% if last.failed %}<span class="pill warn">{{ last.ok }} of {{ last.total }} succeeded · {{ last.failed|length }} failed</span>{% else %}<span class="pill ok">OK · {{ last.ok }} of {{ last.total }} prices updated</span>{% endif %}
 {% else %}<b style="font-size:20px">never</b><span class="muted">press “Refresh all” or check a set</span>{% endif %}</div>
 </div>
@@ -29,7 +29,7 @@
 <div>{% if r.set %}<a href="/sets/{{ r.set_num }}"><b>{{ r.set.name }}</b></a><br>{% endif %}<span class="muted">{{ r.set_num|short_num }}{% if r.set %} · {{ r.set.year }}{% endif %}{% if r.owned %} · <span class="badge">Owned ×{{ r.owned }}</span>{% endif %}</span></div></div></td>
 <td><b>{{ money(r.value, r.currency) }}</b>{% if r.currency != display_cur() %}<br><span class="muted">{{ '%.2f'|format(r.value) }} {{ r.currency }}</span>{% endif %}</td>
 <td>{% if r.paid %}{{ money(r.paid) }}{% else %}—{% endif %}</td>
-<td class="muted">{{ r.at.strftime('%Y-%m-%d %H:%M') }} UTC</td>
+<td class="muted">{{ r.at|local }}</td>
 <td style="white-space:nowrap"><button class="ghost" title="Check this set again" onclick="checkCheapest('{{ r.set_num }}')">↻</button> <button class="ghost" title="Remove from the list" onclick="removeCheapest('{{ r.set_num }}')">✕</button></td></tr>{% endfor %}</table></div>{% endif %}
 <script>window.CHEAPEST_RUNNING={{ 'true' if running else 'false' }};</script>
 {% endblock %}

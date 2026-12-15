@@ -14,5 +14,6 @@
 <a id="updbadge" class="l" href="/settings#updates" hidden></a>
 <select id="themepick" title="Theme" aria-label="Theme" onchange="setTheme(this.value)" style="margin-left:auto;width:auto"><option value="auto">◐ Auto</option><option value="light">☀ Light</option><option value="dark">☾ Dark</option></select>
 <select id="curpick" title="Display currency (NBP rates)" onchange="setCurrency(this.value)" style="width:auto">{% for c in currency_options() %}<option{{ ' selected' if c==display_cur() }}>{{ c }}</option>{% endfor %}</select>
+{% if display_cur() != currency and rate_note(display_cur(), currency) %}<span class="fxnote" title="Exchange rate used for converted prices (prices from promoklocki are in PLN)">{{ rate_note(display_cur(), currency) }}</span>{% endif %}
 {% if login_on() %}<form method="post" action="/logout" ><button class="ghost" style="background:transparent;color:var(--nav-fg);border-color:rgba(255,255,255,.3)">Sign out</button></form>{% endif %}</nav>
 <main>{% block content %}{% endblock %}</main><div id="notices" popover="manual" aria-live="polite"></div><dialog id="popup"><h3 id="popup-title"></h3><ul id="popup-lines" style="max-height:50vh;overflow:auto;padding-left:18px"></ul><form method="dialog"><button>OK</button></form></dialog><script src="/static/app.js"></script></body></html>

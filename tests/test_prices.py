@@ -29,7 +29,9 @@ def test_fx_convert_and_money(nbp, monkeypatch):
     assert fx.convert(5, "EUR", "EUR") == 5
     assert fx.convert(5, "EUR", "XXX") is None
     fx.use_currency("PLN")
-    assert fx.money(10) == "40.00 PLN"
+    tip = str(fx.money(10))
+    assert ">40.00 PLN<" in tip and "10.00 EUR → 40.00 PLN" in tip and "1 EUR = 4.0000 PLN · NBP" in tip
+    assert fx.rate_note("PLN", "PLN") == ""
     fx.use_currency("EUR")
     assert fx.money(10) == "10.00 EUR" and fx.money(None) == "—"
     fx.use_currency(None)
@@ -241,3 +243,19 @@ def test_theme_switch_present():
         assert 'id="themepick"' in page and 'localStorage.getItem("theme")' in page
         css = c.get("/static/style.css").text
         assert ":root[data-theme=dark]" in css and ":root:not([data-theme=light])" in css
+
+
+def test_nav_shows_exchange_rate_for_foreign_currency(nbp):
+    with TestClient(app) as c:
+        c.cookies.set("bricks_cur", "EUR")
+        assert "1 EUR = 4.0000 PLN" in c.get("/").text
+        c.cookies.set("bricks_cur", "PLN")
+        assert "fxnote" not in c.get("/").text
+
+
+def test_local_filter_uses_warsaw_time():
+    from datetime import datetime
+    from app import timefmt
+    assert timefmt.local(datetime(2026, 12, 15, 2, 30)) == "2026-12-15 03:30 CET"
+    assert timefmt.local("2026-07-01T10:00:00") == "2026-07-01 12:00 CEST"
+    assert timefmt.local(None) == "" and timefmt.local("") == ""

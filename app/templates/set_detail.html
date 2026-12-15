@@ -7,7 +7,7 @@
 <button class="ghost" onclick="loadMocs('{{ s.set_num }}')">Show alternate builds (MOCs)</button></p>
 <div id="mocs"></div>
 <p><select class="cond"><option>new</option><option>used</option></select> <button onclick="addItem('set','{{ s.set_num }}',this)">+ Add to collection</button></p>
-<p>Best price in Polish shops (promoklocki.pl): {% if promo %}<b>{{ money(promo.value, promo.currency) }}</b> <span class="muted">({{ promo.fetched_at.strftime('%Y-%m-%d %H:%M') }} UTC)</span>{% else %}<span class="muted">not checked</span>{% endif %}
+<p>Best price in Polish shops (promoklocki.pl): {% if promo %}<b>{{ money(promo.value, promo.currency) }}</b> <span class="muted">({{ promo.fetched_at|local }})</span>{% else %}<span class="muted">not checked</span>{% endif %}
 <button class="ghost" onclick="checkCheapest('{{ s.set_num }}')">Check now</button></p>
 <div class="sec" id="retire"><b>Retirement</b> {% if retire and retire.retiring_on %}<span class="pill warn">retiring {{ retire.retiring_on }}</span>{% endif %}
 {% if age is not none %}<span class="muted">Released {{ age }} year{{ '' if age==1 else 's' }} ago; sets usually leave shops 2-3 years after launch (rule of thumb, not official).</span>{% endif %}<br>
