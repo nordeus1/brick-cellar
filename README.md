@@ -18,6 +18,7 @@ Self-hosted tracker for your brick collection: a searchable catalog of sets and 
 - Set cards in the list show the market price and the cached promoklocki price; "Fetch Polish shop prices for this page" fills in the rest (one request per second)
 - Bulk add: "Add all minifigures of this set" on a set page, and "Add all minifigures of <series>" on the Sets list when a theme is selected (sub-themes included, minifigures you already own are skipped, with a confirmation)
 - Rebrickable links on set and minifigure pages, and alternate builds (MOCs): with `REBRICKABLE_API_KEY` set, the set page lists MOCs that can be built only from that set's parts (cached for a week)
+- Minifigures by series: filter and sort the list by series, a "By series" overview with collected/missing counts and a per-series page (collected vs missing, add all missing)
 - Light, dark or automatic theme (menu bar), remembered per browser
 - Display currency switch in the top bar (starts at PLN, remembered per browser; PLN, EUR, USD, GBP, CHF, CZK) using the official National Bank of Poland (NBP) mid rates, cached for 12 hours
 - Dashboard with owned counts, estimated value and total spent; CSV export

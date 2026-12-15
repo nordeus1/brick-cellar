@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block content %}
+<h1>Minifigures <span class="muted" style="font-size:16px">by series</span></h1>
+{% include '_figtabs.html' %}
+<form class="bar" method="get"><input name="q" value="{{ q }}" placeholder="Search series, e.g. Series 29">
+<select name="state"><option value="">All series</option><option value="incomplete" {{ 'selected' if state=='incomplete' }}>Incomplete</option><option value="progress" {{ 'selected' if state=='progress' }}>In progress</option><option value="complete" {{ 'selected' if state=='complete' }}>Complete</option><option value="none" {{ 'selected' if state=='none' }}>Not started</option></select>
+<select name="sort"><option value="name" {{ 'selected' if sort=='name' }}>Sort: name</option><option value="missing" {{ 'selected' if sort=='missing' }}>Sort: most missing</option><option value="progress" {{ 'selected' if sort=='progress' }}>Sort: most complete</option></select>
+<button>Apply</button> <a class="btn ghost" href="/series">Reset</a></form>
+<p class="muted">{{ rows|length }} series. A series is a Rebrickable theme with minifigures, for example Collectible Minifigures › Series 29. Counts are distinct minifigures you own.</p>
+{% if not rows %}<p class="muted">No series match. The catalog may still be syncing (see Settings).</p>{% else %}
+<div class="tablewrap"><table><tr><th>Series</th><th>Collected</th><th style="min-width:160px">Progress</th><th></th></tr>
+{% for r in rows %}<tr><td><a href="/series/{{ r.id }}"><b>{{ r.label }}</b></a></td>
+<td>{{ r.have }} / {{ r.total }}{% if r.missing %} <span class="muted">· {{ r.missing }} missing</span>{% else %} <span class="pill ok">complete</span>{% endif %}</td>
+<td><div class="progress" style="max-width:none" title="{{ r.pct }}%"><i style="width:{{ r.pct }}%"></i></div></td>
+<td style="white-space:nowrap"><a class="btn ghost" href="/series/{{ r.id }}?show=missing">Missing</a>
+{% if r.missing %}<button onclick="addSeries({{ r.id }},this)" data-name="{{ r.label }}">+ Add all {{ r.missing }}</button>{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
+{% endblock %}

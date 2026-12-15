@@ -245,26 +245,134 @@ def sets_page(request: Request, q: str = "", theme: str = "", tab: str = "releas
         page=page, total=total, pages=-(-total // PAGE)))
 
 
+def _theme_labels(db) -> dict[int, str]:
+    """Theme id -> 'Parent › Name' (Rebrickable themes are nested, e.g. Collectible Minifigures › Series 29)."""
+    rows = {t.id: t for t in db.query(Theme).all()}
+
+    def label(t):
+        parts, seen = [t.name], {t.id}
+        while t.parent_id and t.parent_id in rows and t.parent_id not in seen:
+            t = rows[t.parent_id]
+            seen.add(t.id)
+            parts.append(t.name)
+        return " › ".join(reversed(parts))
+    return {tid: label(t) for tid, t in rows.items()}
+
+
+def _fig_ids_in_themes(theme_ids):
+    return (select(SetMinifig.fig_num).join(BrickSet, BrickSet.set_num == SetMinifig.set_num)
+            .where(BrickSet.theme_id.in_(theme_ids)))
+
+
+def _fig_series_subq():
+    """Per minifigure: the name of its (alphabetically first) series, for sorting."""
+    return (select(SetMinifig.fig_num.label("fn"), func.min(Theme.name).label("sname"))
+            .join(BrickSet, BrickSet.set_num == SetMinifig.set_num).join(Theme, Theme.id == BrickSet.theme_id)
+            .group_by(SetMinifig.fig_num).subquery())
+
+
 @app.get("/minifigs", response_class=HTMLResponse)
-def minifigs_page(request: Request, q: str = "", owned: str = "", sort: str = "name", dir: str = "asc",
-                  page: int = 1, db: Session = Depends(get_db)):
+def minifigs_page(request: Request, q: str = "", owned: str = "", theme: str = "", sort: str = "name",
+                  dir: str = "asc", page: int = 1, db: Session = Depends(get_db)):
     query = db.query(Minifig)
     if q:
         query = query.filter(or_(Minifig.name.ilike(f"%{q}%"), Minifig.fig_num.ilike(f"{q}%")))
+    theme_id = _int(theme)
+    if theme_id:
+        query = query.filter(Minifig.fig_num.in_(_fig_ids_in_themes(_theme_ids(db, theme_id))))
     query = _apply_owned(query, Minifig.fig_num, "minifig", owned)
     total = query.count()
-    query, sort, dir = _sorted(query, {"name": Minifig.name, "parts": Minifig.num_parts},
-                               sort, dir, "name", Minifig.fig_num, "minifig")
+    if sort == "series":
+        sq = _fig_series_subq()
+        query = query.outerjoin(sq, sq.c.fn == Minifig.fig_num)
+        asc = dir == "asc"
+        query = query.order_by(func.length(sq.c.sname).asc() if asc else func.length(sq.c.sname).desc(),
+                               sq.c.sname.asc() if asc else sq.c.sname.desc(), Minifig.fig_num)
+        dir = "asc" if asc else "desc"
+    else:
+        query, sort, dir = _sorted(query, {"name": Minifig.name, "parts": Minifig.num_parts},
+                                   sort, dir, "name", Minifig.fig_num, "minifig")
     items = query.offset((page - 1) * PAGE).limit(PAGE).all()
-    filters = dict(q=q, owned=owned, sort=sort, dir=dir)
+    sq = _fig_series_subq()
+    series_of = dict(db.query(sq.c.fn, sq.c.sname).filter(sq.c.fn.in_([m.fig_num for m in items])).all())
+    labels = _theme_labels(db)
+    fig_themes = (db.query(Theme.id, Theme.name).join(BrickSet, BrickSet.theme_id == Theme.id)
+                  .join(SetMinifig, SetMinifig.set_num == BrickSet.set_num).distinct().order_by(Theme.name).all())
+    themes = [{"id": tid, "name": labels.get(tid, name)} for tid, name in fig_themes]
+    filters = dict(q=q, owned=owned, theme=theme_id or "", sort=sort, dir=dir)
     return templates.TemplateResponse(request, "catalog.html", dict(
-        kind="minifig", title="Minifigures",
+        kind="minifig", title="Minifigures", tab=None,
         items=[{"id": m.fig_num, "name": m.name, "img": m.img_url,
-                "sub": f"{m.num_parts} parts" if m.num_parts else "parts n/a",
+                "sub": " · ".join(x for x in [f"{m.num_parts} parts" if m.num_parts else "parts n/a", series_of.get(m.fig_num)] if x),
                 "price": prices.best_price(db, "minifig", m.fig_num, "new"), "promo": None} for m in items],
-        owned=owned_map(db, "minifig"), q=q, theme=None, themes=[], tab=None, filters=filters,
-        sorts=[("name", "Name"), ("parts", "Parts"), ("price", "Price")],
+        owned=owned_map(db, "minifig"), q=q, theme=theme_id, themes=themes, filters=filters,
+        theme_name=labels.get(theme_id, "") if theme_id else "", theme_label="All series",
+        sorts=[("name", "Name"), ("series", "Series"), ("parts", "Parts"), ("price", "Price")],
         page=page, total=total, pages=-(-total // PAGE)))
+
+
+def _series_rows(db) -> list[dict]:
+    pairs = (db.query(BrickSet.theme_id, SetMinifig.fig_num).join(SetMinifig, SetMinifig.set_num == BrickSet.set_num)
+             .filter(BrickSet.theme_id.isnot(None)).distinct().all())
+    by_theme: dict[int, set] = {}
+    for tid, fn in pairs:
+        by_theme.setdefault(tid, set()).add(fn)
+    have_figs = set(owned_map(db, "minifig"))
+    labels = _theme_labels(db)
+    rows = []
+    for tid, figs in by_theme.items():
+        have = len(figs & have_figs)
+        rows.append({"id": tid, "label": labels.get(tid, str(tid)), "total": len(figs), "have": have,
+                     "missing": len(figs) - have, "pct": round(100 * have / len(figs))})
+    return rows
+
+
+def _natural(label: str):
+    import re
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", label)]
+
+
+@app.get("/series", response_class=HTMLResponse)
+def series_page(request: Request, q: str = "", state: str = "", sort: str = "name", db: Session = Depends(get_db)):
+    """Every series (Rebrickable theme that has minifigures) with how many of its minifigures you own."""
+    rows = _series_rows(db)
+    if q:
+        rows = [r for r in rows if q.lower() in r["label"].lower()]
+    if state == "progress":
+        rows = [r for r in rows if 0 < r["have"] < r["total"]]
+    elif state == "complete":
+        rows = [r for r in rows if r["have"] == r["total"]]
+    elif state == "none":
+        rows = [r for r in rows if r["have"] == 0]
+    elif state == "incomplete":
+        rows = [r for r in rows if r["have"] < r["total"]]
+    if sort == "missing":
+        rows.sort(key=lambda r: (-r["missing"], _natural(r["label"])))
+    elif sort == "progress":
+        rows.sort(key=lambda r: (-r["pct"], _natural(r["label"])))
+    else:
+        sort = "name"
+        rows.sort(key=lambda r: _natural(r["label"]))
+    return templates.TemplateResponse(request, "series.html", dict(rows=rows, q=q, state=state, sort=sort, tab="series"))
+
+
+@app.get("/series/{theme_id}", response_class=HTMLResponse)
+def series_detail(request: Request, theme_id: int, show: str = "all", db: Session = Depends(get_db)):
+    theme = db.get(Theme, theme_id)
+    if not theme:
+        raise HTTPException(404, "Series not found")
+    ids = _theme_ids(db, theme_id)
+    rows = (db.query(Minifig, func.min(BrickSet.set_num)).join(SetMinifig, SetMinifig.fig_num == Minifig.fig_num)
+            .join(BrickSet, BrickSet.set_num == SetMinifig.set_num).filter(BrickSet.theme_id.in_(ids))
+            .group_by(Minifig.fig_num).all())
+    rows.sort(key=lambda r: (_natural(r[1]), r[0].fig_num))
+    have = owned_map(db, "minifig")
+    figs = [{"fig": m, "set_num": sn, "owned": have.get(m.fig_num, 0)} for m, sn in rows]
+    n_have = sum(1 for f in figs if f["owned"])
+    shown = [f for f in figs if show == "all" or (show == "owned") == bool(f["owned"])] if show in ("owned", "missing") else figs
+    return templates.TemplateResponse(request, "series_detail.html", dict(
+        theme=theme, label=_theme_labels(db).get(theme_id, theme.name), figs=shown, total=len(figs), have=n_have,
+        show=show if show in ("owned", "missing") else "all", tab="series"))
 
 
 def _history_chart(db, kind, item_id):
@@ -302,8 +410,10 @@ def minifig_detail(request: Request, fig_num: str, db: Session = Depends(get_db)
         raise HTTPException(404, "Minifigure not found")
     sets = (db.query(BrickSet, SetMinifig.quantity).join(SetMinifig, SetMinifig.set_num == BrickSet.set_num)
             .filter(SetMinifig.fig_num == fig_num).order_by(BrickSet.year.desc()).all())
+    labels = _theme_labels(db)
+    series = sorted({(s.theme_id, labels.get(s.theme_id, "")) for s, _ in sets if s.theme_id}, key=lambda x: x[1])
     return templates.TemplateResponse(request, "minifig_detail.html", dict(
-        m=m, sets=sets, owned=owned_map(db, "minifig").get(fig_num, 0),
+        m=m, sets=sets, series=series, owned=owned_map(db, "minifig").get(fig_num, 0),
         price_new=prices.best_price(db, "minifig", fig_num, "new"),
         price_used=prices.best_price(db, "minifig", fig_num, "used"), history=_history_chart(db, "minifig", fig_num)))
 

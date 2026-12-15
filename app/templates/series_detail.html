@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block content %}
+<h1>{{ label }}</h1>
+{% include '_figtabs.html' %}
+<div class="stat" style="margin-bottom:14px"><div class="sethead" style="margin:0">
+<div class="grow"><b style="font-size:22px;display:inline">{{ have }} of {{ total }}</b> <span class="muted">minifigures collected</span>
+<div class="progress" style="max-width:420px"><i style="width:{{ (100*have/total)|round|int if total else 0 }}%"></i></div></div>
+<span class="tabs"><a class="btn {{ '' if show=='all' else 'ghost' }}" href="?show=all">All {{ total }}</a>
+<a class="btn {{ '' if show=='owned' else 'ghost' }}" href="?show=owned">Collected {{ have }}</a>
+<a class="btn {{ '' if show=='missing' else 'ghost' }}" href="?show=missing">Missing {{ total-have }}</a></span>
+{% if total-have %}<button onclick="addSeries({{ theme.id }},this)" data-name="{{ label }}">+ Add all {{ total-have }} missing</button>{% endif %}</div></div>
+{% if not figs %}<p class="muted">{% if show=='missing' %}Nothing missing in this series 🎉{% else %}Nothing here yet.{% endif %}</p>{% endif %}
+<div class="grid">{% for f in figs %}<div class="card {{ '' if f.owned else 'missingcard' }}">
+<a href="/minifigs/{{ f.fig.fig_num }}"><div class="img"><img {{ img_attrs(f.fig.img_url, f.fig.fig_num) }} loading="lazy" alt=""></div></a>
+<div class="body"><a class="name" href="/minifigs/{{ f.fig.fig_num }}">{{ f.fig.name }}</a><span class="muted">{{ f.fig.fig_num }} · set {{ f.set_num|short_num }}</span><br>
+{% if f.owned %}<span class="badge">Collected{% if f.owned>1 %} ×{{ f.owned }}{% endif %}</span>{% else %}<span class="pill warn">Missing</span>{% endif %}</div>
+{% if not f.owned %}<div class="foot"><select class="cond"><option>new</option><option>used</option></select><button onclick="addItem('minifig','{{ f.fig.fig_num }}',this)">+ Add</button></div>{% endif %}</div>{% endfor %}</div>
+{% endblock %}
