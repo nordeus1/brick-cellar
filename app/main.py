@@ -249,10 +249,17 @@ def sets_page(request: Request, q: str = "", theme: str = "", tab: str = "releas
     query = (query.filter(BrickSet.year > this_year) if tab == "upcoming"
              else query.filter(or_(BrickSet.year <= this_year, BrickSet.year.is_(None))))
     total = query.count()
-    query, sort, dir = _sorted(query, {"year": BrickSet.year, "name": BrickSet.name, "parts": BrickSet.num_parts},
-                               sort, dir, "year", BrickSet.set_num, "set")
+    if sort == "theme":   # grouped by series/theme (e.g. Speed Champions), newest sets first inside each
+        dir = "desc" if dir == "desc" else "asc"
+        tcol = Theme.name.desc() if dir == "desc" else Theme.name.asc()
+        query = (query.outerjoin(Theme, Theme.id == BrickSet.theme_id)
+                 .order_by(tcol.nulls_last(), BrickSet.year.desc().nulls_last(), BrickSet.set_num))
+    else:
+        query, sort, dir = _sorted(query, {"year": BrickSet.year, "name": BrickSet.name, "parts": BrickSet.num_parts},
+                                   sort, dir, "year", BrickSet.set_num, "set")
     items = query.offset((page - 1) * PAGE).limit(PAGE).all()
     themes = db.query(Theme).order_by(Theme.name).all()
+    labels = _theme_labels(db) if sort == "theme" else {}
     fig_counts = dict(db.query(SetMinifig.set_num, func.count(SetMinifig.fig_num))
                       .filter(SetMinifig.set_num.in_([s.set_num for s in items])).group_by(SetMinifig.set_num).all())
     filters = dict(tab=tab, q=q, theme=theme_id or "", year_from=y_from if y_from is not None else "",
@@ -260,10 +267,11 @@ def sets_page(request: Request, q: str = "", theme: str = "", tab: str = "releas
     return templates.TemplateResponse(request, "catalog.html", dict(
         kind="set", title="Sets", items=[{"id": s.set_num, "name": s.name, "img": s.img_url, "sub": set_sub(s),
                 "price": prices.best_price(db, "set", s.set_num, "new"), "promo": prices.watch_price(db, s.set_num),
-                "figs": fig_counts.get(s.set_num, 0)}
+                "figs": fig_counts.get(s.set_num, 0),
+                "group": (labels.get(s.theme_id) or "No series") if sort == "theme" else None}
                for s in items],
         owned=owned_map(db, "set"), q=q, theme=theme_id, themes=themes, theme_name=(db.get(Theme, theme_id).name if theme_id and db.get(Theme, theme_id) else ""), tab=tab, filters=filters,
-        sorts=[("year", "Year"), ("name", "Name"), ("parts", "Parts"), ("price", "Price")],
+        sorts=[("year", "Year"), ("theme", "Series (grouped)"), ("name", "Name"), ("parts", "Parts"), ("price", "Price")],
         page=page, total=total, pages=-(-total // PAGE)))
 
 
@@ -326,10 +334,11 @@ def minifigs_page(request: Request, q: str = "", owned: str = "", theme: str = "
         kind="minifig", title="Minifigures", tab=None,
         items=[{"id": m.fig_num, "name": m.name, "img": m.img_url,
                 "sub": " · ".join(x for x in [f"{m.num_parts} parts" if m.num_parts else "parts n/a", series_of.get(m.fig_num)] if x),
-                "price": prices.best_price(db, "minifig", m.fig_num, "new"), "promo": None} for m in items],
+                "price": prices.best_price(db, "minifig", m.fig_num, "new"), "promo": None,
+                "group": (series_of.get(m.fig_num) or "No series") if sort == "series" else None} for m in items],
         owned=owned_map(db, "minifig"), q=q, theme=theme_id, themes=themes, filters=filters,
         theme_name=labels.get(theme_id, "") if theme_id else "", theme_label="All series",
-        sorts=[("name", "Name"), ("series", "Series"), ("parts", "Parts"), ("price", "Price")],
+        sorts=[("name", "Name"), ("series", "Series (grouped)"), ("parts", "Parts"), ("price", "Price")],
         page=page, total=total, pages=-(-total // PAGE)))
 
 

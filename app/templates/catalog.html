@@ -18,6 +18,7 @@
 {% if theme %}<button class="ghost" onclick="addSeries({{ theme }},this)" data-name="{{ theme_name }}">Add all minifigures of “{{ theme_name }}”</button>{% endif %}</p>{% endif %}
 {% if not items %}<p class="muted">No results.{% if total==0 and not q %} The catalog may still be syncing — see Settings.{% endif %}</p>{% endif %}
 <div class="grid">{% for it in items %}
+{% if it.group is not none and (loop.first or items[loop.index0-1].group != it.group) %}<h3 class="grp" style="grid-column:1/-1;margin:.8em 0 0">{{ it.group }}</h3>{% endif %}
 <div class="card"><a href="{{ '/sets/'+it.id if kind=='set' else '/minifigs/'+it.id }}"><div class="img"><img {{ img_attrs(it.img, it.id) }} loading="lazy" alt=""></div></a>
 <div class="body"><div class="name">{{ it.name }}</div><span class="muted">{{ it.id|short_num if kind=='set' else it.id }} · {{ it.sub }}</span>
 <br><span class="muted">{% if it.price %}Market {{ money(it.price) }}{% else %}Market —{% endif %}{% if kind=='set' %} · PL {% if it.promo %}<b>{{ money(it.promo.value, it.promo.currency) }}</b>{% else %}—{% endif %}{% endif %}</span>

@@ -134,3 +134,24 @@ def test_update_check_refresh_param_bypasses_cache(monkeypatch):
         d = c.get("/api/update-check?refresh=1").json()
         assert d["latest"] == "0.9.2" and d["available"] is True
     updates._cache.update(at=0.0, data=None)
+
+
+def test_sets_sorted_and_grouped_by_series():
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.add_all([Theme(id=820, name="Aaa Speed Series"), Theme(id=821, name="Zzz Space Series"),
+                        BrickSet(set_num="90001-1", name="Grp Zebra", year=2020, theme_id=821),
+                        BrickSet(set_num="90002-1", name="Grp Apple", year=2021, theme_id=820),
+                        BrickSet(set_num="90003-1", name="Grp Mango", year=2023, theme_id=820)])
+            db.commit()
+        t = c.get("/sets?q=Grp&sort=theme&dir=asc").text.split('<div class="grid">')[1]
+        assert t.index("Aaa Speed Series") < t.index("Grp Mango") < t.index("Grp Apple") < t.index("Zzz Space Series") < t.index("Grp Zebra")
+        assert "Aaa Speed Series</h3>" in t
+        assert "class=\"grp\"" not in c.get("/sets?q=Grp&sort=year").text
+
+
+def test_minifigs_grouped_by_series_headings():
+    with TestClient(app) as c:
+        t = c.get("/minifigs?sort=series").text
+        assert "Sort: Series (grouped)" in t
+        assert 'class="grp"' not in c.get("/minifigs?sort=name").text
