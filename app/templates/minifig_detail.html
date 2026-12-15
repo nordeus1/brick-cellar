@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}{{ m.name }} · BrickCellar{% endblock %}{% block content %}
 <p><a href="/minifigs" class="muted">← Minifigures</a></p><h1>{{ m.name }}</h1>
 <div class="detail"><div class="card"><div class="img" style="aspect-ratio:1"><img {{ img_attrs(m.img_url, m.fig_num) }}></div></div>
-<div><p class="muted">{{ m.fig_num }} · {{ m.num_parts or 0 }} parts</p>
+<div><p class="muted">{{ m.fig_num }}{% if year %} · first released {{ year }}{% endif %} · {{ m.num_parts or 0 }} parts</p>
 <p>Owned: <b>{{ owned }}</b> · Price new: <b>{{ money(price_new) if price_new else '—' }}</b> · used: <b>{{ money(price_used) if price_used else '—' }}</b></p>
 <p><select class="cond"><option>new</option><option>used</option></select> <button onclick="addItem('minifig','{{ m.fig_num }}',this)">+ Add to collection</button></p>
 {% for label, svg in history %}<h3>Price history · {{ label }}</h3>{{ svg }}{% endfor %}

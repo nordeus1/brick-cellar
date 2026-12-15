@@ -170,3 +170,24 @@ def test_collection_sorted_by_series():
         t = c.get("/collection?sort=series").text
         assert t.index("Coll Space</h3>") < t.index("Coll Rocket") < t.index("Coll Speed</h3>") < t.index("Coll Racer") < t.index("Coll Truck")
         assert 'class="grp"' not in c.get("/collection?sort=name").text
+
+
+def test_release_year_shown_for_sets_and_minifigs():
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.add_all([Theme(id=840, name="Yr Theme"), BrickSet(set_num="92001-1", name="Yr Old", year=2015, theme_id=840),
+                        BrickSet(set_num="92002-1", name="Yr New", year=2022, theme_id=840)])
+            db.commit()
+            db.add_all([Minifig(fig_num="fig-9201", name="Yr Fig A"), Minifig(fig_num="fig-9202", name="Yr Fig B")])
+            db.commit()
+            db.add_all([SetMinifig(set_num="92001-1", fig_num="fig-9201", quantity=1),
+                        SetMinifig(set_num="92002-1", fig_num="fig-9201", quantity=1),
+                        SetMinifig(set_num="92002-1", fig_num="fig-9202", quantity=1)])
+            db.commit()
+        t = c.get("/minifigs?q=Yr Fig&sort=year&dir=asc").text
+        assert "2015 ·" in t and t.index("Yr Fig A") < t.index("Yr Fig B")      # earliest appearance wins
+        assert "first released 2015" in c.get("/minifigs/fig-9201").text
+        for kind, i in (("set", "92002-1"), ("minifig", "fig-9201")):
+            assert c.post("/api/collection", json={"kind": kind, "item_id": i}).status_code == 200
+        t = c.get("/collection?sort=year").text
+        assert "· 2022 ·" in t and "· 2015 ·" in t
