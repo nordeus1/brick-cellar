@@ -50,6 +50,9 @@ async function loadMocs(sn){
     const s=document.createElement('span');s.className='muted';s.textContent=[m.designer&&'by '+m.designer,m.parts&&m.parts+' parts',m.year].filter(Boolean).join(' · ');
     b.append(n,s);a.append(im,b);g.appendChild(a)}
   box.appendChild(g)}
+async function saveSecret(n){const el=document.getElementById('sec-'+n);const v=el.value.trim();if(!v){toast('Paste a value first');return}
+  await api('PUT','/api/secrets/'+n,{value:v});el.value='';popup('Saved',['Stored encrypted. The value will not be shown again.'],2000);setTimeout(()=>location.reload(),1500)}
+async function removeSecret(n){if(confirm('Remove the saved value of '+n+'?')){await api('DELETE','/api/secrets/'+n);location.reload()}}
 async function startSync(){await api('POST','/api/sync');toast('Catalog sync started');setTimeout(()=>location.reload(),3000)}
 // Image fallback chain: try each alternative source in data-alt, then show a "no image" placeholder.
 function imgFail(el){

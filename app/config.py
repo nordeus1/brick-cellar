@@ -19,6 +19,7 @@ BRICKLINK = {
     "token": os.getenv("BRICKLINK_TOKEN", ""),
     "token_secret": os.getenv("BRICKLINK_TOKEN_SECRET", ""),
 }
+MASTER_KEY = os.getenv("BRICKS_MASTER_KEY", "")   # encrypts API keys saved in the UI (see secrets_store.py)
 SYNC_ON_START = os.getenv("BRICKS_SYNC_ON_START", "1") == "1"
 
 # Login: set BRICKS_PASSWORD to require it. Empty = no login (LAN-only setups).

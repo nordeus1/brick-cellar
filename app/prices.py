@@ -9,7 +9,7 @@ import requests
 from requests_oauthlib import OAuth1
 from sqlalchemy.orm import Session
 
-from . import config, fx
+from . import config, fx, secrets_store
 from .models import Price, PriceHistory
 
 log = logging.getLogger("prices")
@@ -32,18 +32,20 @@ class BrickLinkProvider(PriceProvider):
     base = "https://api.bricklink.com/api/store/v1"
 
     def configured(self):
-        return all(config.BRICKLINK.values())
+        return all(secrets_store.get(n) for n in secrets_store.NAMES[1:])
 
     def _auth(self):
-        c = config.BRICKLINK
-        return OAuth1(c["consumer_key"], c["consumer_secret"], c["token"], c["token_secret"])
+        g = secrets_store.get
+        return OAuth1(g("BRICKLINK_CONSUMER_KEY"), g("BRICKLINK_CONSUMER_SECRET"), g("BRICKLINK_TOKEN"),
+                      g("BRICKLINK_TOKEN_SECRET"))
 
     def _bricklink_minifig_id(self, fig_num: str) -> str | None:
         """Map Rebrickable fig id to BrickLink id via the Rebrickable API (needs key)."""
-        if not config.REBRICKABLE_API_KEY:
+        key = secrets_store.get("REBRICKABLE_API_KEY")
+        if not key:
             return None
         r = requests.get(f"https://rebrickable.com/api/v3/lego/minifigs/{fig_num}/",
-                         headers={"Authorization": f"key {config.REBRICKABLE_API_KEY}"}, timeout=30)
+                         headers={"Authorization": f"key {key}"}, timeout=30)
         if not r.ok:
             return None
         ids = (r.json().get("external_ids") or {}).get("BrickLink") or []

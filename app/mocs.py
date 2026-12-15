@@ -6,7 +6,7 @@ import time
 
 import requests
 
-from . import config
+from . import config, secrets_store
 from .db import SessionLocal
 from .meta import get_meta, set_meta
 
@@ -19,11 +19,11 @@ class MocError(Exception):
     pass
 
 
-def _fetch(set_num: str) -> list[dict]:
+def _fetch(set_num: str, key: str) -> list[dict]:
     out, url, params = [], API.format(set_num), {"page_size": 50}
     for _ in range(4):                               # at most 200 MOCs
         r = requests.get(url, params=params, timeout=20, headers={
-            "Authorization": f"key {config.REBRICKABLE_API_KEY}", "User-Agent": f"BrickCellar/{config.VERSION}"})
+            "Authorization": f"key {key}", "User-Agent": f"BrickCellar/{config.VERSION}"})
         if r.status_code == 401:
             raise MocError("Rebrickable rejected the API key")
         if r.status_code == 404:
@@ -44,8 +44,9 @@ def _fetch(set_num: str) -> list[dict]:
 
 
 def alternates(set_num: str, refresh: bool = False) -> dict:
-    if not config.REBRICKABLE_API_KEY:
-        raise MocError("Set REBRICKABLE_API_KEY in /etc/brick-cellar.env (free key from your Rebrickable profile) to see MOCs")
+    api_key = secrets_store.get("REBRICKABLE_API_KEY")
+    if not api_key:
+        raise MocError("Add your Rebrickable API key in Settings (free key from your Rebrickable profile) to see MOCs")
     key = f"mocs:{set_num}"
     with SessionLocal() as db:
         saved = get_meta(db, key)
@@ -53,7 +54,7 @@ def alternates(set_num: str, refresh: bool = False) -> dict:
         d = json.loads(saved)
         if time.time() - d["at"] < TTL:
             return d
-    d = {"at": time.time(), "mocs": _fetch(set_num)}
+    d = {"at": time.time(), "mocs": _fetch(set_num, api_key)}
     with SessionLocal() as db:
         set_meta(db, key, json.dumps(d))
     return d

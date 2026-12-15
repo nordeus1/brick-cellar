@@ -69,12 +69,15 @@ NEW_PASSWORD=""
 if [[ ! -f $ENV_FILE ]]; then
   NEW_PASSWORD=$(python3 -c 'import secrets;print(secrets.token_urlsafe(12))')
   SECRET_KEY=$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')
+  MASTER_KEY=$(python3 -c 'import secrets;print(secrets.token_urlsafe(48))')
   cat > "$ENV_FILE" <<ENV
 BRICKS_DATA_DIR=$DATA_DIR
 BRICKS_CURRENCY=PLN
 # Login (empty password = no login)
 BRICKS_PASSWORD=$NEW_PASSWORD
 BRICKS_SECRET_KEY=$SECRET_KEY
+# Encrypts API keys saved in the UI. Back this file up: without the key those values cannot be read.
+BRICKS_MASTER_KEY=$MASTER_KEY
 # Optional integrations (leave empty to disable)
 REBRICKABLE_API_KEY=
 BRICKLINK_CONSUMER_KEY=
