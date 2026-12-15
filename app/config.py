@@ -9,7 +9,8 @@ DATA_DIR = Path(os.getenv("BRICKS_DATA_DIR", BASE_DIR.parent / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_URL = os.getenv("BRICKS_DB_URL", f"sqlite:///{DATA_DIR / 'bricks.db'}")
 
-CURRENCY = os.getenv("BRICKS_CURRENCY", "PLN")
+CURRENCY = os.getenv("BRICKS_CURRENCY", "PLN")   # base currency: purchase and manual prices are stored in it
+DISPLAY_CURRENCY = os.getenv("BRICKS_DISPLAY_CURRENCY", "PLN")   # what a browser sees until it picks another
 REBRICKABLE_API_KEY = os.getenv("REBRICKABLE_API_KEY", "")
 REBRICKABLE_CDN = os.getenv("REBRICKABLE_CDN", "https://cdn.rebrickable.com/media/downloads")
 

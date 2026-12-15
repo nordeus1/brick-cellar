@@ -75,6 +75,13 @@ async def lifespan(app):
 
 app = FastAPI(title="BrickCellar", version=config.VERSION, lifespan=lifespan)
 app.add_middleware(auth.AuthMiddleware)
+
+
+@app.middleware("http")
+async def display_currency_cookie(request: Request, call_next):
+    fx.use_currency(request.cookies.get(fx.COOKIE))
+    return await call_next(request)
+
 app.mount("/static", StaticFiles(directory=str(config.BASE_DIR / "static")), name="static")
 
 
@@ -302,15 +309,22 @@ def minifig_detail(request: Request, fig_num: str, db: Session = Depends(get_db)
 
 
 @app.get("/collection", response_class=HTMLResponse)
-def collection_page(request: Request, kind: str = "", db: Session = Depends(get_db)):
+def collection_page(request: Request, kind: str = "", sort: str = "added", db: Session = Depends(get_db)):
     qs = db.query(CollectionItem)
     if kind in ("set", "minifig"):
         qs = qs.filter_by(kind=kind)
     comp = completeness(db)
     items = [enrich(db, c, comp) for c in qs.order_by(CollectionItem.added_at.desc())]
+    sort = sort if sort in ("added", "name", "value") else "added"
+    if sort == "name":
+        items.sort(key=lambda i: i["name"].lower())
+    elif sort == "value":
+        items.sort(key=lambda i: -((i["price"] or 0) * i["quantity"]))
     value, missing = collection_value(db)
+    n_sets = sum(i["quantity"] for i in items if i["kind"] == "set")
+    n_figs = sum(i["quantity"] for i in items if i["kind"] == "minifig")
     return templates.TemplateResponse(request, "collection.html", dict(
-        items=items, kind=kind, value=value, missing=missing,
+        items=items, kind=kind, sort=sort, n_sets=n_sets, n_figs=n_figs, value=value, missing=missing,
         providers=[p.name for p in prices.PROVIDERS if p.configured()]))
 
 
@@ -582,12 +596,12 @@ class CurrencyBody(BaseModel):
 
 
 @app.post("/api/settings/currency")
-def set_currency(body: CurrencyBody):
+def set_currency(body: CurrencyBody, response: Response):
     if body.currency not in fx.options():
         raise HTTPException(400, "Unsupported currency")
     if body.currency != config.CURRENCY and not fx.rates():
         raise HTTPException(502, "NBP exchange rates are not available right now")
-    fx.set_display_currency(body.currency)
+    response.set_cookie(fx.COOKIE, body.currency, max_age=365 * 86400, samesite="lax", httponly=True)
     return {"currency": body.currency, "rate_date": fx.rate_date()}
 
 

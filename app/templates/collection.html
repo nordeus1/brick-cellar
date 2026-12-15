@@ -1,20 +1,46 @@
 {% extends "base.html" %}{% block content %}
 <h1>My collection</h1>
-<p>Estimated value: <b>{{ money(value) }}</b>{% if missing %} <span class="muted">({{ missing }} items without price)</span>{% endif %}</p>
-<p><a class="btn ghost" href="/collection">All</a> <a class="btn ghost" href="/collection?kind=set">Sets</a> <a class="btn ghost" href="/collection?kind=minifig">Minifigs</a>
+<div class="stats">
+<div class="stat"><span class="muted">Sets</span><b>{{ n_sets }}</b></div>
+<div class="stat"><span class="muted">Minifigures</span><b>{{ n_figs }}</b></div>
+<div class="stat"><span class="muted">Estimated value</span><b>{{ money(value) }}</b>{% if missing %}<span class="muted">{{ missing }} items without price</span>{% endif %}</div>
+</div>
+<div class="bar2">
+<span class="tabs"><a class="btn {{ '' if not kind else 'ghost' }}" href="?{{ qs({'sort': sort}) }}">All</a>
+<a class="btn {{ '' if kind=='set' else 'ghost' }}" href="?{{ qs({'kind':'set','sort': sort}) }}">Sets</a>
+<a class="btn {{ '' if kind=='minifig' else 'ghost' }}" href="?{{ qs({'kind':'minifig','sort': sort}) }}">Minifigures</a></span>
+<input id="cfilter" type="search" placeholder="Filter by name or number…" oninput="filterCollection(this.value)">
+<form method="get" style="display:inline">{% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+<select name="sort" onchange="this.form.submit()"><option value="added" {{ 'selected' if sort=='added' }}>Newest first</option><option value="name" {{ 'selected' if sort=='name' }}>Name</option><option value="value" {{ 'selected' if sort=='value' }}>Value</option></select></form>
 <a class="btn ghost" href="/api/export.csv">Export CSV</a>
-{% if providers %}<button onclick="refreshPrices()">Refresh prices</button>{% else %}<span class="muted">No price provider configured — see Settings</span>{% endif %}</p>
-{% if not items %}<p class="muted">Empty. Add something from <a href="/sets"><u>Sets</u></a> or <a href="/minifigs"><u>Minifigures</u></a>.</p>{% else %}
-<div class="tablewrap"><table><tr><th></th><th>Item</th><th>Cond.</th><th>Qty</th><th>Paid</th><th>Market</th><th></th></tr>
-{% for it in items %}<tr><td><img {{ img_attrs(it.img, it.item_id) }} loading="lazy"></td>
-<td>{{ it.name }}<br><span class="muted">{{ it.kind }} {{ it.item_id|short_num if it.kind=='set' else it.item_id }}</span>
-{% if it.status %}<span class="badge">{{ it.status|replace('_',' ') }}</span>{% endif %}
-{% if it.figs and it.figs.need %}<br><span class="muted">Minifigs {{ it.figs.have }}/{{ it.figs.need }}</span>{% endif %}
-{% if it.purchase_date or it.store %}<br><span class="muted">{{ it.purchase_date or '' }}{{ ' · ' if it.purchase_date and it.store }}{{ it.store or '' }}</span>{% endif %}</td><td>{{ it.condition }}{% if it.box_condition %}<br><span class="muted">box: {{ it.box_condition }}</span>{% endif %}</td>
-<td><button class="ghost" onclick="patchItem({{ it.id }},{quantity:{{ it.quantity-1 }}})">−</button> {{ it.quantity }} <button class="ghost" onclick="patchItem({{ it.id }},{quantity:{{ it.quantity+1 }}})">+</button></td>
-<td>{{ money(it.purchase_price) if it.purchase_price is not none else '—' }}</td>
-<td><a href="#" onclick="setPrice({{ it.id }},'{{ currency }}');return false">{{ money(it.price) if it.price else 'set' }}</a></td>
-<td><button class="ghost" onclick="editItem({{ it.id }})">Edit</button> <button class="ghost" onclick="delItem({{ it.id }})">✕</button></td></tr>{% endfor %}</table></div>{% endif %}
+{% if providers %}<button onclick="refreshPrices()">Refresh prices</button>{% endif %}</div>
+{% if not items %}<p class="muted">Empty. Add something from <a href="/sets"><u>Sets</u></a> or <a href="/minifigs"><u>Minifigures</u></a>.</p>{% endif %}
+
+{% macro controls(it) %}<span class="qty"><button class="ghost" title="One less" onclick="patchItem({{ it.id }},{quantity:{{ it.quantity-1 }}})">−</button><b>{{ it.quantity }}</b><button class="ghost" title="One more" onclick="patchItem({{ it.id }},{quantity:{{ it.quantity+1 }}})">+</button></span>
+<span class="acts"><button class="ghost" title="Edit details" onclick="editItem({{ it.id }})">✎</button><button class="ghost" title="Remove" onclick="delItem({{ it.id }})">✕</button></span>{% endmacro %}
+
+{% set sets = items|selectattr('kind','equalto','set')|list %}{% set figs = items|selectattr('kind','equalto','minifig')|list %}
+{% if sets %}<h2>Sets <span class="muted" style="font-size:15px">{{ sets|length }} entries</span></h2>
+<div class="cgrid">{% for it in sets %}
+<div class="citem card" data-search="{{ (it.name ~ ' ' ~ it.item_id)|lower }}">
+<a href="/sets/{{ it.item_id }}" class="cimg"><img {{ img_attrs(it.img, it.item_id) }} loading="lazy" alt=""></a>
+<div class="body"><a class="name" href="/sets/{{ it.item_id }}">{{ it.name }}</a>
+<span class="muted">{{ it.item_id|short_num }} · {{ it.condition }}{% if it.box_condition %} · box {{ it.box_condition }}{% endif %}</span>
+<div>{% if it.status %}<span class="badge">{{ it.status|replace('_',' ') }}</span> {% endif %}{% if it.figs and it.figs.need %}<span class="badge alt">Minifigs {{ it.figs.have }}/{{ it.figs.need }}</span>{% endif %}</div>
+{% if it.purchase_date or it.store %}<span class="muted">{{ it.purchase_date or '' }}{{ ' · ' if it.purchase_date and it.store }}{{ it.store or '' }}</span>{% endif %}
+<div class="prices"><span>Paid <b>{{ money(it.purchase_price) if it.purchase_price is not none else '—' }}</b></span>
+<a href="#" title="Set a manual market price" onclick="setPrice({{ it.id }},'{{ currency }}');return false">Market <b>{{ money(it.price) if it.price else 'set' }}</b></a></div></div>
+<div class="foot">{{ controls(it) }}</div></div>{% endfor %}</div>{% endif %}
+
+{% if figs %}<h2>Minifigures <span class="muted" style="font-size:15px">{{ figs|length }} entries</span></h2>
+<div class="cgrid small">{% for it in figs %}
+<div class="citem card" data-search="{{ (it.name ~ ' ' ~ it.item_id)|lower }}">
+<a href="/minifigs/{{ it.item_id }}" class="cimg"><img {{ img_attrs(it.img, it.item_id) }} loading="lazy" alt=""></a>
+<div class="body"><a class="name" href="/minifigs/{{ it.item_id }}" title="{{ it.name }}">{{ it.name }}</a>
+<span class="muted">{{ it.item_id }} · {{ it.condition }}</span>
+<div class="prices"><a href="#" title="Set a manual market price" onclick="setPrice({{ it.id }},'{{ currency }}');return false"><b>{{ money(it.price) if it.price else 'set price' }}</b></a>{% if it.purchase_price is not none %}<span class="muted">paid {{ money(it.purchase_price) }}</span>{% endif %}</div></div>
+<div class="foot">{{ controls(it) }}</div></div>{% endfor %}</div>{% endif %}
+<p id="nomatch" class="muted" hidden>Nothing matches the filter.</p>
 <script id="items-data" type="application/json">{{ items|tojson }}</script>
 <dialog id="edit"><form id="editform" onsubmit="return false">
 <h3 id="edit-title">Edit</h3>

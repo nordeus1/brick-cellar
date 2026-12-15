@@ -19,7 +19,7 @@ RATES = {"PLN": 1.0, "EUR": 4.0, "USD": 3.5, "_date": "2026-12-14"}
 @pytest.fixture
 def nbp(monkeypatch):
     monkeypatch.setattr(fx, "_fetch", lambda: dict(RATES))
-    fx._cache.update(rates=None, at=0.0, display=None, display_at=0.0)
+    fx._cache.update(rates=None, at=0.0)
 
 
 def test_fx_convert_and_money(nbp, monkeypatch):
@@ -28,11 +28,12 @@ def test_fx_convert_and_money(nbp, monkeypatch):
     assert fx.convert(40, "PLN", "EUR") == 10
     assert fx.convert(5, "EUR", "EUR") == 5
     assert fx.convert(5, "EUR", "XXX") is None
-    with TestClient(app):
-        fx.set_display_currency("PLN")
-        assert fx.money(10) == "40.00 PLN"
-        fx.set_display_currency("EUR")
-        assert fx.money(10) == "10.00 EUR" and fx.money(None) == "—"
+    fx.use_currency("PLN")
+    assert fx.money(10) == "40.00 PLN"
+    fx.use_currency("EUR")
+    assert fx.money(10) == "10.00 EUR" and fx.money(None) == "—"
+    fx.use_currency(None)
+    assert fx.display_currency() == "PLN"            # default, independent of the base currency
 
 
 def test_money_falls_back_without_rates(monkeypatch):      # conftest: NBP offline
@@ -42,9 +43,9 @@ def test_money_falls_back_without_rates(monkeypatch):      # conftest: NBP offli
             db.query(Meta).filter_by(key="nbp_rates").delete()
             db.commit()
         fx._cache.update(rates=None, at=0.0)
-        fx.set_display_currency("PLN")
+        fx.use_currency("PLN")
         assert fx.money(10) == "10.00 EUR"
-        fx.set_display_currency("EUR")
+        fx.use_currency(None)
 
 
 def test_promoklocki_parse_and_number():
@@ -103,8 +104,11 @@ def test_cheapest_and_currency_endpoints(nbp, monkeypatch):
         assert r.status_code == 200 and r.json() == {"set_num": "77777-1", "value": 200.0, "currency": "PLN"}
         page = c.get("/cheapest").text
         assert "Test Cheap Set" in page and "200.00" in page
-        assert c.post("/api/settings/currency", json={"currency": "PLN"}).status_code == 200
-        assert "PLN" in c.get("/cheapest").text
+        assert "200.00 PLN" in c.get("/cheapest").text                          # default is PLN, no cookie needed
+        assert c.post("/api/settings/currency", json={"currency": "EUR"}).status_code == 200
+        assert "50.00 EUR" in c.get("/cheapest").text                           # 200 PLN / 4.0, cookie remembered
+        with TestClient(app) as fresh:                                          # another browser starts at PLN
+            assert "200.00 PLN" in fresh.get("/cheapest").text
         assert c.post("/api/settings/currency", json={"currency": "JPY"}).status_code == 400
         assert "Cheapest in Polish shops" in c.get("/sets/77777-1").text
         for u in ("/", "/collection", "/settings"):
@@ -140,7 +144,7 @@ def test_bulk_minifigs_and_list_prices(nbp, monkeypatch):
         with SessionLocal() as db:
             prices.set_price(db, "set", "900-1", "promoklocki", "new", 80, "PLN")
         page = c.get("/sets?theme=50&q=Pack").text
-        assert "PL" in page and "Add all minifigures of" in page and "20.00 EUR" in page
+        assert "PL" in page and "Add all minifigures of" in page and "80.00 PLN" in page
         assert c.post("/api/cheapest/batch", json={"set_nums": ["900-1"]}).json()["count"] == 1
 
 
@@ -168,3 +172,21 @@ def test_mocs_endpoint(monkeypatch):
         assert c.get("/api/sets/902-1/mocs").json()["count"] == 1
         assert "Rebrickable ↗" in c.get("/sets/902-1").text
         assert c.get("/api/sets/nope/mocs").status_code == 404
+
+
+def test_collection_page_links_and_sorting(monkeypatch):
+    from app.models import Minifig
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            if not db.get(BrickSet, "903-1"):
+                db.add_all([BrickSet(set_num="903-1", name="Zed Set", year=2020), Minifig(fig_num="fig-9031", name="Aaa Fig")])
+                db.commit()
+        c.post("/api/collection", json={"kind": "set", "item_id": "903-1"})
+        c.post("/api/collection", json={"kind": "minifig", "item_id": "fig-9031", "quantity": 3})
+        page = c.get("/collection").text
+        assert 'href="/sets/903-1"' in page and 'href="/minifigs/fig-9031"' in page
+        assert "filterCollection" in page and "Minifigures" in page
+        for s in ("name", "value", "added", "bogus"):
+            assert c.get(f"/collection?sort={s}").status_code == 200
+        assert 'href="/minifigs/fig-9031"' in c.get("/collection?kind=minifig").text
+        assert 'href="/sets/903-1"' not in c.get("/collection?kind=minifig").text
