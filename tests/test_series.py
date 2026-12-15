@@ -55,3 +55,18 @@ def test_series_pages_filters_and_bulk_add():
         r = c.post("/api/collection/series-minifigs", json={"theme_id": 701}).json()
         assert r["added"] == 1 and "Dino" in r["names"][0]
         assert "2 of 2" in c.get("/series/701").text and "complete" in c.get("/series?q=series 29").text
+
+
+def test_minifig_packs_hidden_from_sets_list():
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.add_all([Theme(id=800, name="Speed Champions"), BrickSet(set_num="71049-1", name="F1 Racer Pack", year=2024, theme_id=800),
+                        BrickSet(set_num="76999-1", name="Plain Racer", year=2024, theme_id=800)])
+            db.commit()
+            db.add_all([Minifig(fig_num="fig-8001", name="F1 Driver")])
+            db.commit()
+            db.add(SetMinifig(set_num="71049-1", fig_num="fig-8001", quantity=1))
+            db.commit()
+        assert "F1 Racer Pack" not in c.get("/sets?q=Racer").text
+        assert "Plain Racer" in c.get("/sets?q=Racer").text
+        assert "F1 Racer Pack" in c.get("/sets?q=Racer&packs=yes").text
