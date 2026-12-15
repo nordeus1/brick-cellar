@@ -108,3 +108,11 @@ class ValueSnapshot(Base):
     total: Mapped[float] = mapped_column(Float)
     items: Mapped[int] = mapped_column(Integer)
     priced: Mapped[int] = mapped_column(Integer)
+
+
+class SetRetirement(Base):
+    """Retirement date of a set, entered by hand (Rebrickable has no such data)."""
+    __tablename__ = "set_retirement"
+    set_num: Mapped[str] = mapped_column(String, primary_key=True)
+    retiring_on: Mapped[date | None] = mapped_column(Date)
+    note: Mapped[str | None] = mapped_column(String)

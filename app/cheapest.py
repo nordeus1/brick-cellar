@@ -7,7 +7,7 @@ from datetime import datetime
 from .db import SessionLocal
 from .meta import get_meta, set_meta
 from .models import BrickSet, CollectionItem, Price, PriceHistory
-from . import prices
+from . import alerts, prices
 
 log = logging.getLogger("cheapest")
 _lock = threading.Lock()
@@ -46,6 +46,11 @@ def run(set_nums: list[str]) -> dict:
             result = {"at": datetime.utcnow().isoformat(timespec="seconds"), "total": len(set_nums),
                       "ok": status["ok"], "failed": status["failed"][:50]}
             set_meta(db, "cheapest_last_refresh", json.dumps(result))
+        if set_nums and not status["ok"]:   # nothing worked: the API is down or its format changed
+            first = status["failed"][0]["reason"] if status["failed"] else "unknown"
+            alerts.job_failed("promoklocki", f"all {len(set_nums)} lookups failed, e.g. {first}")
+        elif set_nums:
+            alerts.job_ok("promoklocki")
         return result
     finally:
         status["running"] = False

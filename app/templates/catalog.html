@@ -2,7 +2,7 @@
 <h1>{{ title }} <span class="muted" style="font-size:16px">{{ total }} results</span></h1>
 {% if kind=='minifig' %}{% set tab='all' %}{% include '_figtabs.html' %}{% endif %}
 {% if kind=='set' %}<p><a class="btn {{ '' if tab!='upcoming' else 'ghost' }}" href="?{{ qs(filters, tab='released') }}">Released</a>
-<a class="btn {{ 'ghost' if tab!='upcoming' else '' }}" href="?{{ qs(filters, tab='upcoming') }}">Upcoming</a></p>{% endif %}
+<a class="btn {{ 'ghost' if tab!='upcoming' else '' }}" href="?{{ qs(filters, tab='upcoming') }}">Upcoming</a> <a class="btn ghost" href="/retiring">Retiring soon</a></p>{% endif %}
 <form class="bar" method="get">{% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
 <input name="q" value="{{ q }}" placeholder="Search by name or number…" autofocus>
 {% if themes %}<select name="theme"><option value="">{{ theme_label or 'All themes' }}</option>{% for t in themes %}<option value="{{ t.id }}" {{ 'selected' if t.id==theme }}>{{ t.name }}</option>{% endfor %}</select>{% endif %}
@@ -11,8 +11,8 @@
 <select name="owned"><option value="">Owned or not</option><option value="yes" {{ 'selected' if filters.owned=='yes' }}>Owned</option><option value="no" {{ 'selected' if filters.owned=='no' }}>Not owned</option></select>
 <select name="sort">{% for k,label in sorts %}<option value="{{ k }}" {{ 'selected' if filters.sort==k }}>Sort: {{ label }}</option>{% endfor %}</select>
 <select name="dir"><option value="desc" {{ 'selected' if filters.dir=='desc' }}>↓ high to low</option><option value="asc" {{ 'selected' if filters.dir=='asc' }}>↑ low to high</option></select>
-{% if kind=='set' %}<label><input type="checkbox" name="packs" value="yes" {{ 'checked' if filters.packs=='yes' }}> Show minifigure packs</label>{% endif %}
-<button>Apply</button> <a class="btn ghost" href="?{{ qs({'tab': tab}) }}">Reset</a></form>
+{% if kind=='set' %}<select name="packs"><option value="">Without minifigure packs</option><option value="yes" {{ 'selected' if filters.packs=='yes' }}>With minifigure packs</option><option value="only" {{ 'selected' if filters.packs=='only' }}>Only minifigure packs</option></select>
+{% endif %}<button>Apply</button> <a class="btn ghost" href="?{{ qs({'tab': tab}) }}">Reset</a></form>
 {% if items and (kind=='set' or theme) %}<p>{% if kind=='set' %}<button class="ghost" onclick="fetchPL(this)" data-sets='{{ items|map(attribute="id")|list|tojson }}'>Fetch Polish shop prices for this page</button>{% endif %}
 {% if theme %}<a class="btn ghost" href="/series/{{ theme }}">Series overview</a> {% endif %}
 {% if theme %}<button class="ghost" onclick="addSeries({{ theme }},this)" data-name="{{ theme_name }}">Add all minifigures of “{{ theme_name }}”</button>{% endif %}</p>{% endif %}

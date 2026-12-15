@@ -121,3 +121,22 @@ async function saveEdit(){
   body.purchase_price=f.elements.purchase_price.value===''?null:parseFloat(f.elements.purchase_price.value);
   if(f.elements.manual_price.value!=='')body.manual_price=parseFloat(f.elements.manual_price.value);
   await api('PATCH','/api/collection/'+editingId,body);reloadWith('Changes saved')}
+
+// ---- diagnostics, update badge, retirement
+async function runDiagnostics(btn){btn.disabled=true;btn.textContent='Checking…';
+  try{const rows=await api('POST','/api/diagnostics');const tb=document.querySelector('#diag tbody');tb.innerHTML='';
+    rows.forEach(r=>{const tr=document.createElement('tr');
+      const st=r.ok===true?'<span class="pill ok">ok</span>':r.ok===false?'<span class="pill warn">failed</span>':'<span class="pill">skipped</span>';
+      tr.innerHTML='<td></td><td>'+st+'</td><td>'+r.ms+' ms</td><td style="word-break:break-all"><small></small></td>';
+      tr.children[0].textContent=r.name;tr.querySelector('small').textContent=r.detail;tb.appendChild(tr)});
+    document.getElementById('diag').hidden=false;
+    const bad=rows.filter(r=>r.ok===false).length;notify(bad?bad+' check(s) failed':'All checks passed',bad?'warn':'ok')}
+  catch(e){}finally{btn.disabled=false;btn.textContent='Run checks'}}
+document.addEventListener('DOMContentLoaded',async()=>{
+  const b=document.getElementById('updbadge'),i=document.getElementById('updinfo');if(!b&&!i)return;
+  try{const r=await fetch('/api/update-check');if(!r.ok)return;const d=await r.json();
+    if(d.available&&b){b.textContent='⬆ '+d.latest;b.title='Update available';b.hidden=false}
+    if(i)i.textContent=d.error?'Update check failed: '+d.error:d.available?'New release '+d.latest+' is available.':'You are up to date.'}catch(e){}});
+async function saveRetirement(n){const d=document.getElementById('ret-date').value,note=document.getElementById('ret-note').value;
+  try{await api('PUT','/api/sets/'+encodeURIComponent(n)+'/retirement',{retiring_on:d||null,note:note||null});reloadWith('Retirement saved')}catch(e){}}
+async function clearRetirement(n){try{await api('DELETE','/api/sets/'+encodeURIComponent(n)+'/retirement');reloadWith('Retirement cleared')}catch(e){}}

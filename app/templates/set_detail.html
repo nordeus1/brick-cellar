@@ -9,6 +9,10 @@
 <p><select class="cond"><option>new</option><option>used</option></select> <button onclick="addItem('set','{{ s.set_num }}',this)">+ Add to collection</button></p>
 <p>Best price in Polish shops (promoklocki.pl): {% if promo %}<b>{{ money(promo.value, promo.currency) }}</b> <span class="muted">({{ promo.fetched_at.strftime('%Y-%m-%d %H:%M') }} UTC)</span>{% else %}<span class="muted">not checked</span>{% endif %}
 <button class="ghost" onclick="checkCheapest('{{ s.set_num }}')">Check now</button></p>
+<div class="sec" id="retire"><b>Retirement</b> {% if retire and retire.retiring_on %}<span class="pill warn">retiring {{ retire.retiring_on }}</span>{% endif %}
+{% if age is not none %}<span class="muted">Released {{ age }} year{{ '' if age==1 else 's' }} ago; sets usually leave shops 2-3 years after launch (rule of thumb, not official).</span>{% endif %}<br>
+<input type="date" id="ret-date" value="{{ retire.retiring_on if retire and retire.retiring_on else '' }}" style="width:auto"> <input id="ret-note" placeholder="note (optional)" value="{{ retire.note if retire and retire.note else '' }}" style="width:auto">
+<button class="ghost" onclick="saveRetirement('{{ s.set_num }}')">Save</button>{% if retire %} <button class="ghost" onclick="clearRetirement('{{ s.set_num }}')">Clear</button>{% endif %}</div>
 {% for label, svg in history %}<h3>Price history · {{ label }}</h3>{{ svg }}{% endfor %}
 <h2>Minifigures in this set</h2>{% if figs %}<p><select class="cond"><option>new</option><option>used</option></select> <button class="ghost" onclick="addSetFigs('{{ s.set_num }}',this)">+ Add all minifigures of this set</button></p>{% endif %}{% if comp %}<p>You own <b>{{ comp.have }} of {{ comp.need }}</b> minifigure{{ '' if comp.need==1 else 's' }} from your copies of this set.</p>{% endif %}{% if figs %}<div class="grid">{% for m,q in figs %}
 <div class="card"><a href="/minifigs/{{ m.fig_num }}"><div class="img"><img {{ img_attrs(m.img_url, m.fig_num) }} loading="lazy"></div></a>

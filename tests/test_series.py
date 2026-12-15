@@ -70,3 +70,50 @@ def test_minifig_packs_hidden_from_sets_list():
         assert "F1 Racer Pack" not in c.get("/sets?q=Racer").text
         assert "Plain Racer" in c.get("/sets?q=Racer").text
         assert "F1 Racer Pack" in c.get("/sets?q=Racer&packs=yes").text
+
+
+def test_packs_filter_only_and_retirement_and_ops_endpoints(monkeypatch):
+    from datetime import date, timedelta
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.add_all([Theme(id=810, name="Collectible Minifigures"), BrickSet(set_num="71900-1", name="Zed Pack", year=2024, theme_id=810),
+                        BrickSet(set_num="76901-1", name="Zed Racer", year=2024, theme_id=None)])
+            db.commit()
+        only = c.get("/sets?q=Zed&packs=only").text
+        assert "Zed Pack" in only and "Zed Racer" not in only
+        soon = (date.today() + timedelta(days=10)).isoformat()
+        assert c.put("/api/sets/76901-1/retirement", json={"retiring_on": soon, "note": "x"}).status_code == 200
+        assert "Zed Racer" in c.get("/retiring").text
+        assert "retiring" in c.get("/sets/76901-1").text
+        sent = []
+        from app import alerts, config, retirement
+        monkeypatch.setattr(config, "ALERT_URL", "http://alerts.invalid/t")
+        monkeypatch.setattr(alerts.requests, "post", lambda *a, **k: sent.append((a, k)) or type("R", (), {"ok": True})())
+        with SessionLocal() as db:
+            assert retirement.alert_soon(db) >= 1
+            assert retirement.alert_soon(db) == 0   # only once per set
+        assert sent and b"76901-1" in sent[0][1]["data"]
+        assert c.delete("/api/sets/76901-1/retirement").status_code == 200
+        m = c.get("/metrics")
+        assert m.status_code == 200 and "brickcellar_info" in m.text and "brickcellar_catalog_sets" in m.text
+        assert c.get("/api/health").json()["db"] == "ok"
+        assert c.get("/settings").status_code == 200
+
+
+def test_update_compare_and_job_failure_alert(monkeypatch):
+    from app import alerts, config, updates
+    assert updates.newer("0.4.11", "0.4.9") and not updates.newer("0.4.9", "0.4.10") and not updates.newer("", "0.4.1")
+    sent = []
+    monkeypatch.setattr(alerts, "send", lambda t, m: sent.append((t, m)) or True)
+    alerts._last_sent.clear()
+    with TestClient(app):
+        alerts.job_failed("unit", "boom")
+        alerts.job_failed("unit", "boom again")   # throttled
+        assert len(sent) == 1
+        from app.db import SessionLocal
+        with SessionLocal() as db:
+            st = {j["job"]: j for j in alerts.job_states(db)}
+        assert st["unit"]["error"] == "boom again"
+        alerts.job_ok("unit")
+        with SessionLocal() as db:
+            assert {j["job"]: j for j in alerts.job_states(db)}["unit"]["error"] is None

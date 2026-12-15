@@ -10,7 +10,7 @@ import requests
 from sqlalchemy import delete
 from sqlalchemy.dialects.sqlite import insert
 
-from . import config
+from . import alerts, config
 from .db import SessionLocal
 from .models import BrickSet, Meta, Minifig, SetMinifig, Theme
 
@@ -96,9 +96,11 @@ def run_sync():
             db.execute(stmt.on_conflict_do_update(index_elements=["key"], set_={"value": stmt.excluded.value}))
             db.commit()
         status["step"] = "done"
+        alerts.job_ok("catalog_sync")
     except Exception as e:  # noqa: BLE001
         log.exception("sync failed")
         status["error"] = str(e)
+        alerts.job_failed("catalog_sync", e)
     finally:
         status["running"] = False
         _lock.release()

@@ -11,6 +11,7 @@
 <a class="l {{ 'active' if p.startswith('/collection') or p.startswith('/missing') }}" href="/collection">My collection</a>
 <a class="l {{ 'active' if p.startswith('/deals') }}" href="/deals">Deals</a>
 <a class="l {{ 'active' if p.startswith('/settings') }}" href="/settings">Settings</a>
+<a id="updbadge" class="l" href="/settings#updates" hidden></a>
 <select id="themepick" title="Theme" aria-label="Theme" onchange="setTheme(this.value)" style="margin-left:auto;width:auto"><option value="auto">◐ Auto</option><option value="light">☀ Light</option><option value="dark">☾ Dark</option></select>
 <select id="curpick" title="Display currency (NBP rates)" onchange="setCurrency(this.value)" style="width:auto">{% for c in currency_options() %}<option{{ ' selected' if c==display_cur() }}>{{ c }}</option>{% endfor %}</select>
 {% if login_on() %}<form method="post" action="/logout" ><button class="ghost" style="background:transparent;color:var(--nav-fg);border-color:rgba(255,255,255,.3)">Sign out</button></form>{% endif %}</nav>

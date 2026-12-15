@@ -3,7 +3,8 @@ import io
 import shutil
 import tempfile
 import threading
-from datetime import date, datetime
+import hmac
+from datetime import date, datetime, timezone
 from urllib.parse import urlencode
 from pathlib import Path
 from contextlib import asynccontextmanager
@@ -19,9 +20,9 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import auth, backup, charts, cheapest, config, fx, mocs, prices, secrets_store, scheduler, sync, valuation
+from . import alerts, auth, backup, charts, cheapest, config, diagnostics, fx, mocs, prices, retirement, secrets_store, scheduler, sync, updates, valuation
 from .db import SessionLocal, get_db, init_db
-from .models import (BrickSet, CollectionItem, Meta, Minifig, Price, PriceHistory, SetMinifig, Theme,
+from .models import (BrickSet, CollectionItem, Meta, Minifig, Price, PriceHistory, SetMinifig, SetRetirement, Theme,
                      ValueSnapshot)
 
 PAGE = 48
@@ -224,10 +225,12 @@ def sets_page(request: Request, q: str = "", theme: str = "", tab: str = "releas
               year_to: str = "", owned: str = "", sort: str = "year", dir: str = "desc", page: int = 1,
               packs: str = "", db: Session = Depends(get_db)):
     query = db.query(BrickSet)
-    if packs != "yes":   # minifigure packs belong under Minifigures, not in the sets list
+    if packs not in ("yes", "only"):   # minifigure packs belong under Minifigures, not in the sets list
         hidden = _pack_set_nums(db)
         if hidden:
             query = query.filter(BrickSet.set_num.notin_(hidden))
+    elif packs == "only":
+        query = query.filter(BrickSet.set_num.in_(_pack_set_nums(db) or {""}))
     if q:
         query = query.filter(or_(BrickSet.name.ilike(f"%{q}%"), BrickSet.set_num.ilike(f"{q}%")))
     theme_id = _int(theme)   # the form sends theme="" for "All themes"
@@ -418,7 +421,8 @@ def set_detail(request: Request, set_num: str, db: Session = Depends(get_db)):
         s=s, theme=theme, figs=figs, comp=comp, owned=owned_map(db, "set").get(set_num, 0),
         price_new=prices.best_price(db, "set", set_num, "new"), price_used=prices.best_price(db, "set", set_num, "used"),
         owned_figs=owned_map(db, "minifig"), promo=prices.watch_price(db, set_num),
-        history=_history_chart(db, "set", set_num), n_set=set_num))
+        history=_history_chart(db, "set", set_num), n_set=set_num, retire=db.get(SetRetirement, set_num),
+        age=(date.today().year - s.year) if s.year else None))
 
 
 @app.get("/minifigs/{fig_num}", response_class=HTMLResponse)
@@ -505,7 +509,7 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
         last_sync=meta(db, "last_sync"), syncing=sync.status, secret_rows=secrets_store.status(), secrets_ok=secrets_store.available(),
         login_enabled=auth.enabled(), backups=backup.list_backups(), auto_backup=config.AUTO_BACKUP,
         auto_sync_days=config.AUTO_SYNC_DAYS, last_backup=meta(db, "last_backup"),
-        rates_ok=bool(fx.rates()), providers=[(p.name, p.configured()) for p in prices.PROVIDERS], data_dir=str(config.DATA_DIR)))
+        rates_ok=bool(fx.rates()), jobs=alerts.job_states(db), alerts_on=bool(config.ALERT_URL), providers=[(p.name, p.configured()) for p in prices.PROVIDERS], data_dir=str(config.DATA_DIR)))
 
 
 # ---------- JSON API ----------
@@ -856,7 +860,87 @@ def service_worker():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "version": config.VERSION}
+    try:
+        with SessionLocal() as db:
+            db.execute(select(1))
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"status": "error", "version": config.VERSION, "db": str(e)[:200]}, status_code=503)
+    return {"status": "ok", "version": config.VERSION, "db": "ok"}
+
+
+def _metrics_text(db) -> str:
+    snap = db.query(ValueSnapshot).order_by(ValueSnapshot.day.desc()).first()
+    items = {k: n for k, n in db.query(CollectionItem.kind, func.coalesce(func.sum(CollectionItem.quantity), 0))
+             .group_by(CollectionItem.kind)}
+    lines = [
+        "# TYPE brickcellar_info gauge", f'brickcellar_info{{version="{config.VERSION}"}} 1',
+        "# TYPE brickcellar_collection_items gauge",
+        f'brickcellar_collection_items{{kind="set"}} {items.get("set", 0)}',
+        f'brickcellar_collection_items{{kind="minifig"}} {items.get("minifig", 0)}',
+        "# TYPE brickcellar_collection_value gauge",
+        f'brickcellar_collection_value{{currency="{config.CURRENCY}"}} {snap.total if snap else 0}',
+        "# TYPE brickcellar_catalog_sets gauge", f"brickcellar_catalog_sets {db.query(BrickSet).count()}",
+        "# TYPE brickcellar_catalog_minifigs gauge", f"brickcellar_catalog_minifigs {db.query(Minifig).count()}",
+        "# TYPE brickcellar_sync_running gauge", f"brickcellar_sync_running {int(sync.status['running'])}",
+        "# TYPE brickcellar_job_last_success_timestamp_seconds gauge",
+        "# TYPE brickcellar_job_failing gauge"]
+    for j in alerts.job_states(db):
+        if j["ok_at"]:
+            ts = datetime.fromisoformat(j["ok_at"]).replace(tzinfo=timezone.utc).timestamp()
+            lines.append(f'brickcellar_job_last_success_timestamp_seconds{{job="{j["job"]}"}} {int(ts)}')
+        lines.append(f'brickcellar_job_failing{{job="{j["job"]}"}} {1 if j["error"] else 0}')
+    return "\n".join(lines) + "\n"
+
+
+@app.get("/metrics")
+def metrics(request: Request, db: Session = Depends(get_db)):
+    """Prometheus text format. Open when login is off; with login on it needs the session cookie or
+    `Authorization: Bearer $BRICKS_METRICS_TOKEN`."""
+    bearer = request.headers.get("authorization", "")
+    token_ok = bool(config.METRICS_TOKEN) and hmac.compare_digest(bearer, f"Bearer {config.METRICS_TOKEN}")
+    if auth.enabled() and not token_ok and not auth.valid_token(request.cookies.get(auth.COOKIE)):
+        raise HTTPException(401, "Login or metrics token required")
+    return Response(_metrics_text(db), media_type="text/plain; version=0.0.4")
+
+
+@app.get("/api/update-check")
+def update_check():
+    return updates.check()
+
+
+@app.post("/api/diagnostics")
+def run_diagnostics():
+    return diagnostics.run_all()
+
+
+@app.get("/retiring", response_class=HTMLResponse)
+def retiring_page(request: Request, db: Session = Depends(get_db)):
+    return templates.TemplateResponse(request, "retiring.html", dict(
+        rows=retirement.listing(db), owned=owned_map(db, "set"), today=date.today(), soon=retirement.SOON_DAYS,
+        alerts_on=bool(config.ALERT_URL)))
+
+
+class RetireBody(BaseModel):
+    retiring_on: date | None = None
+    note: str | None = Field(None, max_length=200)
+
+
+@app.put("/api/sets/{set_num}/retirement")
+def set_retirement(set_num: str, body: RetireBody, db: Session = Depends(get_db)):
+    if not db.get(BrickSet, set_num):
+        raise HTTPException(404, "Set not found")
+    row = db.get(SetRetirement, set_num) or SetRetirement(set_num=set_num)
+    row.retiring_on, row.note = body.retiring_on, (body.note or None)
+    db.add(row)
+    db.commit()
+    return {"ok": True}
+
+
+@app.delete("/api/sets/{set_num}/retirement")
+def clear_retirement(set_num: str, db: Session = Depends(get_db)):
+    db.query(SetRetirement).filter_by(set_num=set_num).delete()
+    db.commit()
+    return {"ok": True}
 
 
 @app.get("/api/export.csv")
