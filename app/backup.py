@@ -1,10 +1,10 @@
 """Consistent SQLite backups (uses SQLite's online backup API, safe while the app runs)."""
 import logging
 import sqlite3
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 
-from . import config
+from . import config, timefmt
 from .db import engine
 
 log = logging.getLogger("backup")
@@ -33,7 +33,7 @@ def list_backups() -> list[dict]:
     for f in sorted(config.BACKUP_DIR.glob("bricks-*.db"), reverse=True):
         st = f.stat()
         out.append({"name": f.name, "size_mb": round(st.st_size / 1e6, 1),
-                    "time": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M")})
+                    "time": timefmt.local(datetime.fromtimestamp(st.st_mtime, timezone.utc))})
     return out
 
 

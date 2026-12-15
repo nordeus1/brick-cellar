@@ -251,3 +251,11 @@ def test_nav_shows_exchange_rate_for_foreign_currency(nbp):
         assert "1 EUR = 4.0000 PLN" in c.get("/").text
         c.cookies.set("bricks_cur", "PLN")
         assert "fxnote" not in c.get("/").text
+
+
+def test_local_filter_uses_warsaw_time():
+    from datetime import datetime
+    from app import timefmt
+    assert timefmt.local(datetime(2026, 12, 15, 2, 30)) == "2026-12-15 03:30 CET"
+    assert timefmt.local("2026-07-01T10:00:00") == "2026-07-01 12:00 CEST"
+    assert timefmt.local(None) == "" and timefmt.local("") == ""

@@ -6,7 +6,7 @@
 
 {% macro keyrow(r, hint) %}<div class="keyrow"><div><b>{{ r.label }}</b><small>{{ r.name }}</small></div>
 <div><input type="password" id="sec-{{ r.name }}" autocomplete="new-password" placeholder="{{ 'replace saved value' if r.source else 'paste value' }}" {{ 'disabled' if not secrets_ok }}>
-<small>{% if r.source=='ui' %}<span class="pill ok">saved</span> {{ r.updated.strftime('%Y-%m-%d %H:%M') }} UTC{% elif r.source=='env' %}<span class="pill ok">from env file</span>{% else %}<span class="pill warn">not set</span>{% endif %}{% if hint %} · {{ hint }}{% endif %}</small></div>
+<small>{% if r.source=='ui' %}<span class="pill ok">saved</span> {{ r.updated|local }}{% elif r.source=='env' %}<span class="pill ok">from env file</span>{% else %}<span class="pill warn">not set</span>{% endif %}{% if hint %} · {{ hint }}{% endif %}</small></div>
 <div><button onclick="saveSecret('{{ r.name }}')" {{ 'disabled' if not secrets_ok }}>Save</button>{% if r.source=='ui' %} <button class="ghost" onclick="removeSecret('{{ r.name }}')">Remove</button>{% endif %}</div></div>{% endmacro %}
 {% set rows = {} %}{% for r in secret_rows %}{% set _ = rows.update({r.name: r}) %}{% endfor %}
 {% set bl_ok = rows.BRICKLINK_CONSUMER_KEY.source and rows.BRICKLINK_CONSUMER_SECRET.source and rows.BRICKLINK_TOKEN.source and rows.BRICKLINK_TOKEN_SECRET.source %}
@@ -47,7 +47,7 @@
 
 <section class="sec" id="catalog"><h2>Catalog</h2>
 <p class="lead">Sets and minifigures come from the Rebrickable CSV dumps and are refreshed automatically{% if auto_sync_days %} every {{ auto_sync_days }} days{% endif %}.</p>
-<p>Last sync: <b>{{ last_sync or 'never' }}</b>{% if syncing.running %} · running: {{ syncing.step }}…{% endif %}{% if syncing.error %}<br><span class="pill warn">Error</span> {{ syncing.error }}{% endif %}</p>
+<p>Last sync: <b>{{ (last_sync|local) or 'never' }}</b>{% if syncing.running %} · running: {{ syncing.step }}…{% endif %}{% if syncing.error %}<br><span class="pill warn">Error</span> {{ syncing.error }}{% endif %}</p>
 <button onclick="startSync()">Sync now</button></section>
 
 <section class="sec" id="backups"><h2>Backups</h2>
@@ -66,7 +66,7 @@
 <p>Update command (Proxmox host): <code>pct exec 103 -- bash /opt/brick-cellar/scripts/update.sh --all</code></p>
 <p>Failure alerts: {% if alerts_on %}<span class="pill ok">on</span>{% else %}<span class="pill warn">off</span> set <code>BRICKS_ALERT_URL</code> (an ntfy topic URL or any webhook) in <code>/etc/brick-cellar.env</code> and restart the service{% endif %}.</p>
 <p>Metrics for Prometheus: <code>/metrics</code>{% if login_enabled %} (login is on, so send <code>Authorization: Bearer $BRICKS_METRICS_TOKEN</code>){% endif %}. Health check: <code>/api/health</code>.</p>
-{% if jobs %}<table><thead><tr><th>Job</th><th>Last success (UTC)</th><th>Status</th></tr></thead><tbody>{% for j in jobs %}<tr><td>{{ j.job }}</td><td>{{ j.ok_at or 'never' }}</td><td>{% if j.error %}<span class="pill warn">failing</span> {{ j.err_at }}: {{ j.error }}{% else %}<span class="pill ok">ok</span>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}</section>
+{% if jobs %}<table><thead><tr><th>Job</th><th>Last success</th><th>Status</th></tr></thead><tbody>{% for j in jobs %}<tr><td>{{ j.job }}</td><td>{{ (j.ok_at|local) or 'never' }}</td><td>{% if j.error %}<span class="pill warn">failing</span> {{ j.err_at|local }}: {{ j.error }}{% else %}<span class="pill ok">ok</span>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}</section>
 
 <section class="sec" id="security"><h2>Security</h2>
 {% if login_enabled %}<p><span class="pill ok">Login on</span> Change the password with <code>BRICKS_PASSWORD</code> in <code>/etc/brick-cellar.env</code>, then restart the service.</p>
