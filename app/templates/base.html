@@ -1,4 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script>(function(){try{var t=localStorage.getItem("theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}})()</script>
 <title>{% block title %}BrickCellar{% endblock %}</title><link rel="stylesheet" href="/static/style.css">
 <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#232a36">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"></head><body>
@@ -10,6 +11,7 @@
 <a class="l {{ 'active' if p.startswith('/collection') or p.startswith('/missing') }}" href="/collection">My collection</a>
 <a class="l {{ 'active' if p.startswith('/deals') }}" href="/deals">Deals</a>
 <a class="l {{ 'active' if p.startswith('/settings') }}" href="/settings">Settings</a>
-<select id="curpick" title="Display currency (NBP rates)" onchange="setCurrency(this.value)" style="margin-left:auto;width:auto">{% for c in currency_options() %}<option{{ ' selected' if c==display_cur() }}>{{ c }}</option>{% endfor %}</select>
+<select id="themepick" title="Theme" aria-label="Theme" onchange="setTheme(this.value)" style="margin-left:auto;width:auto"><option value="auto">◐ Auto</option><option value="light">☀ Light</option><option value="dark">☾ Dark</option></select>
+<select id="curpick" title="Display currency (NBP rates)" onchange="setCurrency(this.value)" style="width:auto">{% for c in currency_options() %}<option{{ ' selected' if c==display_cur() }}>{{ c }}</option>{% endfor %}</select>
 {% if login_on() %}<form method="post" action="/logout" ><button class="ghost" style="background:transparent;color:var(--nav-fg);border-color:rgba(255,255,255,.3)">Sign out</button></form>{% endif %}</nav>
 <main>{% block content %}{% endblock %}</main><div id="notices" popover="manual" aria-live="polite"></div><dialog id="popup"><h3 id="popup-title"></h3><ul id="popup-lines" style="max-height:50vh;overflow:auto;padding-left:18px"></ul><form method="dialog"><button>OK</button></form></dialog><script src="/static/app.js"></script></body></html>

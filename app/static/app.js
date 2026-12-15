@@ -87,6 +87,10 @@ async function removeSecret(n){if(confirm('Remove the saved value of '+n+'?')){a
 function filterCollection(q){q=q.trim().toLowerCase();let n=0;
   document.querySelectorAll('.citem').forEach(e=>{const ok=!q||e.dataset.search.includes(q);e.hidden=!ok;if(ok)n++});
   const nm=document.getElementById('nomatch');if(nm)nm.hidden=n>0}
+function setTheme(v){try{if(v==='light'||v==='dark'){localStorage.setItem('theme',v);document.documentElement.dataset.theme=v}
+  else{localStorage.removeItem('theme');delete document.documentElement.dataset.theme}}catch(e){}
+  notify(v==='auto'?'Theme follows your device':'Theme: '+v+' mode','ok',2500)}
+document.addEventListener('DOMContentLoaded',()=>{const el=document.getElementById('themepick');if(el){let t='auto';try{t=localStorage.getItem('theme')||'auto'}catch(e){}el.value=t}});
 async function startSync(){await api('POST','/api/sync');reloadWith('Catalog sync started in the background')}
 // Image fallback chain: try each alternative source in data-alt, then show a "no image" placeholder.
 function imgFail(el){

@@ -233,3 +233,11 @@ def test_deals_refresh_status_clear_and_redirect(monkeypatch):
         assert "The list is empty" in page and "could not be updated" not in page
         with SessionLocal() as db:
             assert db.query(PriceHistory).filter_by(source="promoklocki").count() == 0
+
+
+def test_theme_switch_present():
+    with TestClient(app) as c:
+        page = c.get("/settings").text
+        assert 'id="themepick"' in page and 'localStorage.getItem("theme")' in page
+        css = c.get("/static/style.css").text
+        assert ":root[data-theme=dark]" in css and ":root:not([data-theme=light])" in css
