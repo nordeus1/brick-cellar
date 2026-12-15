@@ -12,7 +12,7 @@
 {% set bl_ok = rows.BRICKLINK_CONSUMER_KEY.source and rows.BRICKLINK_CONSUMER_SECRET.source and rows.BRICKLINK_TOKEN.source and rows.BRICKLINK_TOKEN_SECRET.source %}
 
 <section class="sec" id="keys"><h2>API keys</h2>
-<p class="lead">Optional. The app works without any key; keys unlock BrickLink prices and Rebrickable extras.</p>
+<p class="lead">Optional. The app works without any key; keys unlock BrickLink prices, Rebrickable extras, Brickset details and BrickEconomy values.</p>
 {% if not secrets_ok %}<div class="note"><b>Saving is disabled:</b> <code>BRICKS_MASTER_KEY</code> is not set. Run <code>update.sh</code> (it adds one) and restart the service.</div>{% endif %}
 {% if not login_enabled %}<div class="note"><b>Login is off,</b> so anyone who can open this page could replace your keys. Turn on the password first (see Security).</div>{% endif %}
 
@@ -33,8 +33,25 @@
 <li>After saving, BrickLink shows four values: <b>Consumer Key</b>, <b>Consumer Secret</b>, <b>Token Value</b> and <b>Token Secret</b>. Paste each into the matching field above and press <b>Save</b> on each.</li>
 </ol><p class="muted">If prices stop with an IP error later, your public IP changed: update it on the BrickLink page. Prices need <b>all four</b> values.</p></details></div>
 
+<div class="provider"><header><b>Brickset</b>{% if rows.BRICKSET_API_KEY.source %}<span class="pill ok">ready</span>{% else %}<span class="pill warn">no key</span>{% endif %}<span class="muted">barcode, rating, instructions, retail price, exit date</span></header>
+{{ keyrow(rows.BRICKSET_API_KEY) }}
+<details class="how"><summary>How to get a Brickset API key</summary><ol>
+<li>Create a free account at <a href="https://brickset.com" target="_blank" rel="noopener"><u>brickset.com</u></a> and sign in.</li>
+<li>Request an API key on the web services page (<a href="https://brickset.com/tools/webservices/requestkey" target="_blank" rel="noopener"><u>brickset.com/tools/webservices/requestkey</u></a>, linked from the <a href="https://brickset.com/article/52664/api-version-3-documentation" target="_blank" rel="noopener"><u>API documentation</u></a>). Keys are issued per account.</li>
+<li>Paste the key above and press <b>Save</b>. Open any set and press <b>Fetch data</b> in the "More data" box.</li>
+</ol><p class="muted">Brickset limits requests per day, so BrickCellar asks for 20 sets per request and refreshes your owned sets once a week. The exit date also fills your <a href="/retiring"><u>retiring list</u></a> (dates you entered yourself are never overwritten).</p>
+<p><button class="ghost" onclick="refreshOwnedExtra(this)" {{ 'disabled' if not rows.BRICKSET_API_KEY.source }}>Fetch Brickset data for all my sets now</button></p></details></div>
+
+<div class="provider"><header><b>BrickEconomy</b>{% if rows.BRICKECONOMY_API_KEY.source %}<span class="pill ok">ready</span>{% else %}<span class="pill warn">no key</span>{% endif %}<span class="muted">market value, growth, retirement (Premium)</span></header>
+{{ keyrow(rows.BRICKECONOMY_API_KEY) }}
+<details class="how"><summary>How to get a BrickEconomy API key</summary><ol>
+<li>Sign in at <a href="https://www.brickeconomy.com" target="_blank" rel="noopener"><u>brickeconomy.com</u></a>. API access is normally part of a <b>Premium</b> membership.</li>
+<li>Open your account / profile settings and look for the <b>API</b> section to see or request your key.</li>
+<li>Paste it above and press <b>Save</b>, then press <b>Fetch data</b> on a set page.</li>
+</ol><p class="muted">BrickEconomy does not publish its answer format. BrickCellar reads value, retail price, growth and retirement date by field name and shows the raw answer on the set page and in Diagnostics, so the reading can be adjusted if a field is missing.</p></details></div>
+
 <div class="provider"><header><b>No key needed</b></header>
-<p class="muted" style="margin:0">Catalog (Rebrickable CSV dumps), Deals (promoklocki.pl prices in Polish shops) and exchange rates (National Bank of Poland) work without any account.</p></div>
+<p class="muted" style="margin:0">Catalog (Rebrickable CSV dumps), Deals (promoklocki.pl prices, Reddit and Pepper.pl feeds) and exchange rates (National Bank of Poland) work without any account.</p></div>
 
 <p class="muted">Keys are stored <b>encrypted</b> (AES-256-GCM, key derived with scrypt and a random salt per value from <code>BRICKS_MASTER_KEY</code>). They are never shown again and are not readable in the database or in downloaded backups. A key saved here overrides the same variable in <code>/etc/brick-cellar.env</code>.</p></section>
 

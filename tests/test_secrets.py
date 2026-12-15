@@ -37,12 +37,12 @@ def test_secrets_api_stores_ciphertext_and_never_returns_value(monkeypatch):
         assert secrets_store.get("REBRICKABLE_API_KEY") == "SUPERSECRETKEY"
         page = c.get("/settings").text
         assert ">saved<" in page and "How to get BrickLink API keys" in page and "SUPERSECRETKEY" not in page
-        for n, v in zip(secrets_store.NAMES[1:], "abcd"):
+        for n, v in zip(secrets_store.BRICKLINK_NAMES, "abcd"):
             c.put(f"/api/secrets/{n}", json={"value": v})
         assert prices.BrickLinkProvider().configured()
         assert c.delete("/api/secrets/REBRICKABLE_API_KEY").json()["deleted"]
         assert secrets_store.get("REBRICKABLE_API_KEY") == ""
-        for n in secrets_store.NAMES[1:]:
+        for n in secrets_store.BRICKLINK_NAMES:
             c.delete(f"/api/secrets/{n}")
         assert not prices.BrickLinkProvider().configured()
 

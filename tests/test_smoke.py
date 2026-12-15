@@ -65,12 +65,14 @@ def test_fresh_and_legacy_db_migrate(tmp_path, monkeypatch):
         c.execute(sa.text("DROP TABLE value_snapshots"))
         c.execute(sa.text("DROP TABLE secrets"))
         c.execute(sa.text("DROP TABLE set_retirement"))
+        c.execute(sa.text("DROP TABLE set_extra"))
+        c.execute(sa.text("DROP TABLE deal_items"))
         c.execute(sa.text("INSERT INTO sets (set_num, name) VALUES ('1-1', 'Old set')"))
     monkeypatch.setattr(dbmod, "engine", legacy)
     dbmod.init_db()
     with legacy.connect() as c:
         assert c.execute(sa.text("SELECT name FROM sets")).scalar() == "Old set"
-        assert c.execute(sa.text("SELECT version_num FROM alembic_version")).scalar() == "0005"   # stamped 0001, then upgraded
+        assert c.execute(sa.text("SELECT version_num FROM alembic_version")).scalar() == "0006"   # stamped 0001, then upgraded
         assert "store" in [r[1] for r in c.execute(sa.text("PRAGMA table_info(collection)"))]
     # fresh
     fresh = sa.create_engine(f"sqlite:///{tmp_path / 'new.db'}")

@@ -141,3 +141,11 @@ document.addEventListener('DOMContentLoaded',()=>checkUpdate(false));
 async function saveRetirement(n){const d=document.getElementById('ret-date').value,note=document.getElementById('ret-note').value;
   try{await api('PUT','/api/sets/'+encodeURIComponent(n)+'/retirement',{retiring_on:d||null,note:note||null});reloadWith('Retirement saved')}catch(e){}}
 async function clearRetirement(n){try{await api('DELETE','/api/sets/'+encodeURIComponent(n)+'/retirement');reloadWith('Retirement cleared')}catch(e){}}
+
+async function refreshFeeds(btn){btn.disabled=true;try{const r=await api('POST','/api/feeds/refresh');const bad=Object.keys(r.errors||{});
+  if(bad.length)notify('Feed errors: '+bad.map(k=>k+' ('+r.errors[k]+')').join('; '),'warn',9000);
+  reloadWith(r.new+' new post'+(r.new===1?'':'s')+' from the feeds')}catch(e){btn.disabled=false}}
+async function refreshExtra(n,btn){btn.disabled=true;try{const r=await api('POST','/api/sets/'+encodeURIComponent(n)+'/extra');
+  if(r.errors.length)notify(r.errors.join('; '),'warn',9000);
+  if(r.done.length)reloadWith('Updated from '+r.done.join(' and '));else btn.disabled=false}catch(e){btn.disabled=false}}
+async function refreshOwnedExtra(btn){btn.disabled=true;try{const r=await api('POST','/api/extra/refresh-owned');reloadWith('Brickset data updated for '+r.updated+' of '+r.sets+' sets')}catch(e){btn.disabled=false}}

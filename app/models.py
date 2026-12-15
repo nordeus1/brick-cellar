@@ -116,3 +116,37 @@ class SetRetirement(Base):
     set_num: Mapped[str] = mapped_column(String, primary_key=True)
     retiring_on: Mapped[date | None] = mapped_column(Date)
     note: Mapped[str | None] = mapped_column(String)
+
+
+class SetExtra(Base):
+    """Extra per-set data from Brickset and BrickEconomy (fetched on demand, refreshed weekly for owned sets)."""
+    __tablename__ = "set_extra"
+    set_num: Mapped[str] = mapped_column(String, primary_key=True)
+    brickset_at: Mapped[datetime | None] = mapped_column(DateTime)
+    ean: Mapped[str | None] = mapped_column(String)
+    rating: Mapped[float | None] = mapped_column(Float)
+    instructions: Mapped[int | None] = mapped_column(Integer)
+    first_date: Mapped[date | None] = mapped_column(Date)
+    exit_date: Mapped[date | None] = mapped_column(Date)
+    retail_price: Mapped[float | None] = mapped_column(Float)
+    retail_currency: Mapped[str | None] = mapped_column(String)
+    economy_at: Mapped[datetime | None] = mapped_column(DateTime)
+    eco_value: Mapped[float | None] = mapped_column(Float)
+    eco_retail: Mapped[float | None] = mapped_column(Float)
+    eco_growth: Mapped[float | None] = mapped_column(Float)
+    eco_retired: Mapped[str | None] = mapped_column(String)
+    eco_raw: Mapped[str | None] = mapped_column(String)
+
+
+class DealItem(Base):
+    """One post from a deal feed (Reddit, Pepper...)."""
+    __tablename__ = "deal_items"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source: Mapped[str] = mapped_column(String)
+    guid: Mapped[str] = mapped_column(String, unique=True)
+    title: Mapped[str] = mapped_column(String)
+    url: Mapped[str] = mapped_column(String)
+    published: Mapped[datetime | None] = mapped_column(DateTime, index=True)
+    set_num: Mapped[str | None] = mapped_column(String)
+    price_text: Mapped[str | None] = mapped_column(String)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

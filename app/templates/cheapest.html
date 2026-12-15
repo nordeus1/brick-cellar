@@ -31,5 +31,18 @@
 <td>{% if r.paid %}{{ money(r.paid) }}{% else %}—{% endif %}</td>
 <td class="muted">{{ r.at|local }}</td>
 <td style="white-space:nowrap"><button class="ghost" title="Check this set again" onclick="checkCheapest('{{ r.set_num }}')">↻</button> <button class="ghost" title="Remove from the list" onclick="removeCheapest('{{ r.set_num }}')">✕</button></td></tr>{% endfor %}</table></div>{% endif %}
+
+<h2 id="community">Community deals <span class="muted" style="font-size:15px">Reddit, Pepper.pl and other feeds</span></h2>
+<div class="bar2"><a class="btn {{ '' if feed!='mine' else 'ghost' }}" href="/deals#community">All posts</a>
+<a class="btn {{ '' if feed=='mine' else 'ghost' }}" href="/deals?feed=mine#community">Only my sets and retiring sets</a>
+<span style="flex:1"></span><span class="muted">{% if feed_last %}updated {{ feed_last|local }}{% else %}never updated{% endif %}</span>
+<button class="ghost" onclick="refreshFeeds(this)" {{ 'disabled' if not feed_count }}>↻ Refresh feeds</button></div>
+{% if not feed_count %}<p class="muted">No feeds configured. Set <code>BRICKS_DEAL_FEEDS</code> in <code>/etc/brick-cellar.env</code> (see README).</p>
+{% elif not posts %}<p class="muted">No posts yet. Press “Refresh feeds”; feeds are also fetched every few hours. If a feed keeps failing, Settings &gt; Diagnostics shows why.</p>
+{% else %}<div class="tablewrap"><table><tr><th>When</th><th>Source</th><th>Post</th><th>Set</th><th>Price</th></tr>
+{% for p in posts %}<tr><td class="muted">{{ p.published|local('%m-%d %H:%M') if p.published else '' }}</td><td>{{ p.source }}</td>
+<td><a href="{{ p.url }}" target="_blank" rel="noopener nofollow">{{ p.title }}</a></td>
+<td>{% if p.set_num %}<a href="/sets/{{ p.set_num }}">{{ p.set_num|short_num }} {{ post_names.get(p.set_num, '') }}</a>{% if post_owned.get(p.set_num) %} <span class="pill ok">owned</span>{% endif %}{% if p.set_num in post_retiring %} <span class="pill warn">retiring</span>{% endif %}{% endif %}</td>
+<td>{{ p.price_text or '' }}</td></tr>{% endfor %}</table></div>{% endif %}
 <script>window.CHEAPEST_RUNNING={{ 'true' if running else 'false' }};</script>
 {% endblock %}
