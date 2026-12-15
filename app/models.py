@@ -76,3 +76,26 @@ class Meta(Base):
     __tablename__ = "meta"
     key: Mapped[str] = mapped_column(String, primary_key=True)
     value: Mapped[str] = mapped_column(String)
+
+
+class PriceHistory(Base):
+    """One row per item/source/condition per day (the latest value of that day)."""
+    __tablename__ = "price_history"
+    __table_args__ = (Index("ix_price_history_item", "kind", "item_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String)
+    item_id: Mapped[str] = mapped_column(String)
+    source: Mapped[str] = mapped_column(String)
+    condition: Mapped[str] = mapped_column(String)
+    currency: Mapped[str] = mapped_column(String)
+    value: Mapped[float] = mapped_column(Float)
+    day: Mapped[date] = mapped_column(Date)
+
+
+class ValueSnapshot(Base):
+    """Estimated collection value per day, in the base currency (BRICKS_CURRENCY)."""
+    __tablename__ = "value_snapshots"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    total: Mapped[float] = mapped_column(Float)
+    items: Mapped[int] = mapped_column(Integer)
+    priced: Mapped[int] = mapped_column(Integer)

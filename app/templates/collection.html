@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block content %}
 <h1>My collection</h1>
-<p>Estimated value: <b>{{ '%.2f'|format(value) }} {{ currency }}</b>{% if missing %} <span class="muted">({{ missing }} items without price)</span>{% endif %}</p>
+<p>Estimated value: <b>{{ money(value) }}</b>{% if missing %} <span class="muted">({{ missing }} items without price)</span>{% endif %}</p>
 <p><a class="btn ghost" href="/collection">All</a> <a class="btn ghost" href="/collection?kind=set">Sets</a> <a class="btn ghost" href="/collection?kind=minifig">Minifigs</a>
 <a class="btn ghost" href="/api/export.csv">Export CSV</a>
 {% if providers %}<button onclick="refreshPrices()">Refresh prices</button>{% else %}<span class="muted">No price provider configured — see Settings</span>{% endif %}</p>
@@ -12,8 +12,8 @@
 {% if it.figs and it.figs.need %}<br><span class="muted">Minifigs {{ it.figs.have }}/{{ it.figs.need }}</span>{% endif %}
 {% if it.purchase_date or it.store %}<br><span class="muted">{{ it.purchase_date or '' }}{{ ' · ' if it.purchase_date and it.store }}{{ it.store or '' }}</span>{% endif %}</td><td>{{ it.condition }}{% if it.box_condition %}<br><span class="muted">box: {{ it.box_condition }}</span>{% endif %}</td>
 <td><button class="ghost" onclick="patchItem({{ it.id }},{quantity:{{ it.quantity-1 }}})">−</button> {{ it.quantity }} <button class="ghost" onclick="patchItem({{ it.id }},{quantity:{{ it.quantity+1 }}})">+</button></td>
-<td>{{ '%.2f'|format(it.purchase_price) if it.purchase_price is not none else '—' }}</td>
-<td><a href="#" onclick="setPrice({{ it.id }},'{{ currency }}');return false">{{ '%.2f'|format(it.price) if it.price else 'set' }}</a></td>
+<td>{{ money(it.purchase_price) if it.purchase_price is not none else '—' }}</td>
+<td><a href="#" onclick="setPrice({{ it.id }},'{{ currency }}');return false">{{ money(it.price) if it.price else 'set' }}</a></td>
 <td><button class="ghost" onclick="editItem({{ it.id }})">Edit</button> <button class="ghost" onclick="delItem({{ it.id }})">✕</button></td></tr>{% endfor %}</table></div>{% endif %}
 <script id="items-data" type="application/json">{{ items|tojson }}</script>
 <dialog id="edit"><form id="editform" onsubmit="return false">

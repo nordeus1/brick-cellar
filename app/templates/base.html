@@ -9,6 +9,8 @@
 <a class="l {{ 'active' if p.startswith('/minifigs') }}" href="/minifigs">Minifigures</a>
 <a class="l {{ 'active' if p.startswith('/collection') }}" href="/collection">My collection</a>
 <a class="l {{ 'active' if p.startswith('/missing') }}" href="/missing">Missing minifigs</a>
+<a class="l {{ 'active' if p.startswith('/cheapest') }}" href="/cheapest">Cheapest PL</a>
 <a class="l {{ 'active' if p.startswith('/settings') }}" href="/settings">Settings</a>
-{% if login_on() %}<form method="post" action="/logout" style="margin-left:auto"><button class="ghost" style="color:#fff;border-color:rgba(255,255,255,.5)">Sign out</button></form>{% endif %}</nav>
+<select id="curpick" title="Display currency (NBP rates)" onchange="setCurrency(this.value)" style="margin-left:auto;width:auto">{% for c in currency_options() %}<option{{ ' selected' if c==display_cur() }}>{{ c }}</option>{% endfor %}</select>
+{% if login_on() %}<form method="post" action="/logout" ><button class="ghost" style="color:#fff;border-color:rgba(255,255,255,.5)">Sign out</button></form>{% endif %}</nav>
 <main>{% block content %}{% endblock %}</main><div id="toast"></div><script src="/static/app.js"></script></body></html>

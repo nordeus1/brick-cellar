@@ -18,9 +18,10 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import auth, backup, config, prices, scheduler, sync
+from . import auth, backup, charts, config, fx, prices, scheduler, sync, valuation
 from .db import SessionLocal, get_db, init_db
-from .models import CollectionItem, BrickSet, Meta, Minifig, Price, SetMinifig, Theme
+from .models import (BrickSet, CollectionItem, Meta, Minifig, Price, PriceHistory, SetMinifig, Theme,
+                     ValueSnapshot)
 
 PAGE = 48
 templates = Jinja2Templates(directory=str(config.BASE_DIR / "templates"))
@@ -56,7 +57,8 @@ def img_attrs(url: str | None, num: str) -> Markup:
 
 templates.env.filters["short_num"] = short_num
 templates.env.globals.update(version=config.VERSION, currency=config.CURRENCY, img_src=img_src, img_attrs=img_attrs,
-                            login_on=auth.enabled)
+                            login_on=auth.enabled, money=fx.money, display_cur=fx.display_currency,
+                            currency_options=fx.options, rate_date=fx.rate_date, short=short_num)
 
 
 @asynccontextmanager
@@ -87,15 +89,7 @@ def owned_map(db, kind):
     return out
 
 
-def collection_value(db):
-    total, missing = 0.0, 0
-    for c in db.query(CollectionItem):
-        p = prices.best_price(db, c.kind, c.item_id, c.condition)
-        if p is None:
-            missing += 1
-        else:
-            total += p * c.quantity
-    return round(total, 2), missing
+collection_value = valuation.collection_value
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -106,7 +100,18 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     spent = db.query(func.coalesce(func.sum(CollectionItem.purchase_price * CollectionItem.quantity), 0)).scalar()
     recent = db.query(CollectionItem).order_by(CollectionItem.added_at.desc()).limit(8).all()
     to_find = sum(n for _, n in completeness(db)["to_find"].values())
-    return templates.TemplateResponse(request, "index.html", dict(to_find=to_find,
+    snaps = db.query(ValueSnapshot).order_by(ValueSnapshot.day).all()
+    cur = fx.display_currency()
+    pts = [(x.day, fx.convert(x.total, config.CURRENCY, cur)) for x in snaps]
+    pts = [(d, v) for d, v in pts if v is not None]
+    chart = charts.line_chart(pts, cur)
+    mv = valuation.movers(db)
+    names = {}
+    for m in mv:
+        o = db.get(BrickSet, m["item_id"]) if m["kind"] == "set" else db.get(Minifig, m["item_id"])
+        names[m["item_id"]] = o.name if o else m["item_id"]
+    return templates.TemplateResponse(request, "index.html", dict(to_find=to_find, chart=chart, names=names,
+        gainers=[m for m in reversed(mv) if m["pct"] > 0][:5], losers=[m for m in mv if m["pct"] < 0][:5],
         n_sets=n_sets, n_figs=n_figs, value=value, missing=missing, spent=round(spent or 0, 2),
         recent=[enrich(db, c) for c in recent], catalog=db.query(BrickSet).count(),
         last_sync=meta(db, "last_sync"), syncing=sync.status))
@@ -248,6 +253,18 @@ def minifigs_page(request: Request, q: str = "", owned: str = "", sort: str = "n
         page=page, total=total, pages=-(-total // PAGE)))
 
 
+def _history_chart(db, kind, item_id):
+    """Price history per source and condition, converted to the display currency."""
+    cur = fx.display_currency()
+    rows = (db.query(PriceHistory).filter_by(kind=kind, item_id=item_id).order_by(PriceHistory.day).all())
+    groups: dict[tuple, list] = {}
+    for r in rows:
+        v = fx.convert(r.value, r.currency, cur)
+        if v is not None:
+            groups.setdefault((r.source, r.condition), []).append((r.day, v))
+    return [(f"{src} · {cond}", charts.line_chart(pts, cur, height=150)) for (src, cond), pts in sorted(groups.items())]
+
+
 @app.get("/sets/{set_num}", response_class=HTMLResponse)
 def set_detail(request: Request, set_num: str, db: Session = Depends(get_db)):
     s = db.get(BrickSet, set_num)
@@ -260,7 +277,8 @@ def set_detail(request: Request, set_num: str, db: Session = Depends(get_db)):
     return templates.TemplateResponse(request, "set_detail.html", dict(
         s=s, theme=theme, figs=figs, comp=comp, owned=owned_map(db, "set").get(set_num, 0),
         price_new=prices.best_price(db, "set", set_num, "new"), price_used=prices.best_price(db, "set", set_num, "used"),
-        owned_figs=owned_map(db, "minifig")))
+        owned_figs=owned_map(db, "minifig"), promo=prices.watch_price(db, set_num),
+        history=_history_chart(db, "set", set_num), n_set=set_num))
 
 
 @app.get("/minifigs/{fig_num}", response_class=HTMLResponse)
@@ -273,7 +291,7 @@ def minifig_detail(request: Request, fig_num: str, db: Session = Depends(get_db)
     return templates.TemplateResponse(request, "minifig_detail.html", dict(
         m=m, sets=sets, owned=owned_map(db, "minifig").get(fig_num, 0),
         price_new=prices.best_price(db, "minifig", fig_num, "new"),
-        price_used=prices.best_price(db, "minifig", fig_num, "used")))
+        price_used=prices.best_price(db, "minifig", fig_num, "used"), history=_history_chart(db, "minifig", fig_num)))
 
 
 @app.get("/collection", response_class=HTMLResponse)
@@ -302,13 +320,30 @@ def missing_page(request: Request, db: Session = Depends(get_db)):
         rows=rows, to_find=sum(n for _, n in comp["to_find"].values()), kinds=len(comp["to_find"])))
 
 
+@app.get("/cheapest", response_class=HTMLResponse)
+def cheapest_page(request: Request, db: Session = Depends(get_db)):
+    """Separate list: lowest current price in Polish shops (promoklocki.pl) for every set you checked or own."""
+    owned = owned_map(db, "set")
+    paid = {}
+    for c in db.query(CollectionItem).filter_by(kind="set", condition="new"):
+        if c.purchase_price:
+            paid[c.item_id] = c.purchase_price
+    rows = []
+    for p in db.query(Price).filter_by(source=prices.WATCH).all():
+        st = db.get(BrickSet, p.item_id)
+        rows.append({"set": st, "set_num": p.item_id, "value": p.value, "currency": p.currency, "at": p.fetched_at,
+                     "owned": owned.get(p.item_id, 0), "paid": paid.get(p.item_id)})
+    rows.sort(key=lambda r: (r["set"].name.lower() if r["set"] else r["set_num"]))
+    return templates.TemplateResponse(request, "cheapest.html", dict(rows=rows))
+
+
 @app.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request, db: Session = Depends(get_db)):
     return templates.TemplateResponse(request, "settings.html", dict(
         last_sync=meta(db, "last_sync"), syncing=sync.status, rb_key=bool(config.REBRICKABLE_API_KEY),
         login_enabled=auth.enabled(), backups=backup.list_backups(), auto_backup=config.AUTO_BACKUP,
         auto_sync_days=config.AUTO_SYNC_DAYS, last_backup=meta(db, "last_backup"),
-        providers=[(p.name, p.configured()) for p in prices.PROVIDERS], data_dir=str(config.DATA_DIR)))
+        rates_ok=bool(fx.rates()), providers=[(p.name, p.configured()) for p in prices.PROVIDERS], data_dir=str(config.DATA_DIR)))
 
 
 # ---------- JSON API ----------
@@ -388,8 +423,7 @@ def delete_item(cid: int, db: Session = Depends(get_db)):
 
 def _refresh_all():
     with SessionLocal() as db:
-        for c in db.query(CollectionItem).all():
-            prices.refresh_item(db, c.kind, c.item_id, c.condition)
+        prices.refresh_all(db)
 
 
 @app.post("/api/prices/refresh")
@@ -401,6 +435,55 @@ def refresh_prices(kind: str | None = None, item_id: str | None = None, conditio
         return {"updated": prices.refresh_item(db, kind, item_id, condition)}
     threading.Thread(target=_refresh_all, daemon=True).start()
     return {"started": True}
+
+
+def _norm_set(db, raw: str) -> str:
+    raw = raw.strip()
+    sn = raw if "-" in raw else f"{raw}-1"
+    if not db.get(BrickSet, sn):
+        raise HTTPException(404, f"Set {raw} not found in the catalog")
+    return sn
+
+
+@app.post("/api/cheapest/check")
+def cheapest_check(set_num: str, db: Session = Depends(get_db)):
+    sn = _norm_set(db, set_num)
+    res = prices.PROVIDERS_BY_NAME[prices.WATCH].fetch("set", sn, "new")
+    if not res:
+        raise HTTPException(502, "promoklocki.pl returned no price for this set")
+    prices.set_price(db, "set", sn, prices.WATCH, "new", res[0], res[1])
+    return {"set_num": sn, "value": res[0], "currency": res[1]}
+
+
+@app.post("/api/cheapest/refresh")
+def cheapest_refresh(db: Session = Depends(get_db)):
+    def run():
+        with SessionLocal() as d:
+            for p in d.query(Price).filter_by(source=prices.WATCH).all():
+                prices.refresh_item_from(d, prices.WATCH, p.kind, p.item_id, p.condition)
+    threading.Thread(target=run, daemon=True).start()
+    return {"started": True}
+
+
+@app.delete("/api/cheapest/{set_num}")
+def cheapest_remove(set_num: str, db: Session = Depends(get_db)):
+    db.query(Price).filter_by(kind="set", item_id=set_num, source=prices.WATCH).delete()
+    db.commit()
+    return {"deleted": True}
+
+
+class CurrencyBody(BaseModel):
+    currency: str = Field(pattern="^[A-Z]{3}$")
+
+
+@app.post("/api/settings/currency")
+def set_currency(body: CurrencyBody):
+    if body.currency not in fx.options():
+        raise HTTPException(400, "Unsupported currency")
+    if body.currency != config.CURRENCY and not fx.rates():
+        raise HTTPException(502, "NBP exchange rates are not available right now")
+    fx.set_display_currency(body.currency)
+    return {"currency": body.currency, "rate_date": fx.rate_date()}
 
 
 @app.post("/api/sync")
