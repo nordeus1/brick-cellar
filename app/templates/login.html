@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · BrickCellar</title><link rel="stylesheet" href="/static/style.css"><link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#e3000b"></head><body>
+<main style="max-width:380px;margin-top:12vh"><div class="stat">
+<h1><span class="brand" style="background:var(--accent2);color:#111;padding:2px 10px;border-radius:6px">BrickCellar</span></h1>
+<form method="post" action="/login"><input type="hidden" name="next" value="{{ next }}">
+<p><input type="password" name="password" placeholder="Password" autofocus required style="width:100%"></p>
+{% if error %}<p style="color:var(--accent)"><b>{{ error }}</b></p>{% endif %}
+<p><button style="width:100%">Sign in</button></p></form></div></main></body></html>

@@ -7,5 +7,16 @@
 <li>Rebrickable API key: {{ 'configured' if rb_key else 'not set (optional; used for BrickLink ID mapping of minifigs)' }}</li>
 {% for n,ok in providers %}<li>Price provider <b>{{ n }}</b>: {{ 'configured' if ok else 'not configured' }}</li>{% endfor %}</ul>
 <p class="muted">Keys are set in <code>/etc/brick-cellar.env</code>, then <code>systemctl restart brick-cellar</code>.</p></div>
+<br><div class="stat"><h3>Prices and currency</h3>
+<p>Display currency: <b>{{ display_cur() }}</b> (change it in the top bar). Exchange rates come from the National Bank of Poland (NBP, table A, mid rate){% if rate_date() %}, effective {{ rate_date() }}{% endif %}{% if not rates_ok %} — <b>rates are not available right now</b>{% endif %}.
+Purchase and manual prices are stored in the base currency <b>{{ currency }}</b> and converted for display only.</p>
+<p class="muted">Prices of owned items are refreshed daily by the background job and the history feeds the charts.</p></div>
+<br><div class="stat"><h3>Security</h3>
+<p>{% if login_enabled %}Login is <b>on</b>. Change the password with <code>BRICKS_PASSWORD</code> in <code>/etc/brick-cellar.env</code>.{% else %}<b>Login is off.</b> Anyone who can reach this page can change your collection. Set <code>BRICKS_PASSWORD</code> in <code>/etc/brick-cellar.env</code> and restart.{% endif %}</p></div><br>
+<div class="stat"><h3>Backups</h3>
+<p>Automatic daily backup: <b>{{ 'on' if auto_backup else 'off' }}</b> (last: {{ last_backup or 'never' }}). Catalog auto-sync: <b>{{ ('every ' ~ auto_sync_days ~ ' days') if auto_sync_days else 'off' }}</b>.</p>
+<p><a class="btn" href="/api/backup">Download backup</a> <button class="ghost" onclick="backupNow()">Save a backup in the container</button></p>
+{% if backups %}<ul>{% for b in backups %}<li>{{ b.name }} · {{ b.size_mb }} MB · {{ b.time }}</li>{% endfor %}</ul>{% endif %}
+<p class="muted">Restore: stop the service, copy a backup over <code>{{ data_dir }}/bricks.db</code>, start it again.</p></div>
 <p class="muted">Version {{ version }} · data dir {{ data_dir }}</p>
 {% endblock %}

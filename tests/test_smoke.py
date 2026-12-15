@@ -1,6 +1,7 @@
 import os, tempfile
 os.environ["BRICKS_DATA_DIR"] = tempfile.mkdtemp()
 os.environ["BRICKS_SYNC_ON_START"] = "0"
+os.environ["BRICKS_SCHEDULER"] = "0"
 
 from fastapi.testclient import TestClient  # noqa: E402
 from app.main import app  # noqa: E402
@@ -37,6 +38,8 @@ def test_flow():
         body = c.get("/sets?q=falcon").text
         assert "75192 ·" in body and "75192-1 ·" not in body          # number shown without the -1 suffix
         assert "cdn.rebrickable.com/media/sets/75192-1.jpg" in body    # image fallback when img_url is empty
+        assert "images.brickset.com/sets/images/75192-1.jpg" in body and "img.bricklink.com/ItemImage/SN/0/75192-1.png" in body
+        assert "fig-000001" in c.get("/minifigs").text
         assert "/sets?q=75192" and "Millennium" in c.get("/sets?q=75192").text   # search by bare number
         r = c.post("/api/collection", json={"kind": "set", "item_id": "75192-1", "purchase_price": 500})
         assert r.status_code == 200
@@ -56,14 +59,60 @@ def test_fresh_and_legacy_db_migrate(tmp_path, monkeypatch):
     legacy = sa.create_engine(f"sqlite:///{tmp_path / 'old.db'}")
     dbmod.Base.metadata.create_all(legacy)
     with legacy.begin() as c:
+        for col in ("purchase_date", "store", "box_condition", "status"):   # columns added after v0.1.x
+            c.execute(sa.text(f"ALTER TABLE collection DROP COLUMN {col}"))
+        c.execute(sa.text("DROP TABLE price_history"))      # tables added after v0.1.x
+        c.execute(sa.text("DROP TABLE value_snapshots"))
         c.execute(sa.text("INSERT INTO sets (set_num, name) VALUES ('1-1', 'Old set')"))
     monkeypatch.setattr(dbmod, "engine", legacy)
     dbmod.init_db()
     with legacy.connect() as c:
         assert c.execute(sa.text("SELECT name FROM sets")).scalar() == "Old set"
-        assert c.execute(sa.text("SELECT version_num FROM alembic_version")).scalar() == "0001"
+        assert c.execute(sa.text("SELECT version_num FROM alembic_version")).scalar() == "0003"   # stamped 0001, then upgraded
+        assert "store" in [r[1] for r in c.execute(sa.text("PRAGMA table_info(collection)"))]
     # fresh
     fresh = sa.create_engine(f"sqlite:///{tmp_path / 'new.db'}")
     monkeypatch.setattr(dbmod, "engine", fresh)
     dbmod.init_db()
     assert "collection" in sa.inspect(fresh).get_table_names()
+
+
+def test_filters_items_and_completeness():
+    from app.models import BrickSet as S, Minifig as M, SetMinifig as SM
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.add_all([S(set_num="1-1", name="Old Castle", year=1990, theme_id=1, num_parts=100),
+                        S(set_num="2-1", name="New Castle", year=2020, theme_id=1, num_parts=900),
+                        M(fig_num="fig-a", name="Knight", num_parts=3), M(fig_num="fig-b", name="Archer", num_parts=3)])
+            db.commit()
+            db.add_all([SM(set_num="2-1", fig_num="fig-a", quantity=1), SM(set_num="2-1", fig_num="fig-b", quantity=2)])
+            db.commit()
+        # filters and sorting
+        t = c.get("/sets?q=castle&year_from=2000").text
+        assert "New Castle" in t and "Old Castle" not in t
+        t = c.get("/sets?q=castle&sort=parts&dir=asc").text
+        assert t.index("Old Castle") < t.index("New Castle")
+        assert "Old Castle" in c.get("/sets?q=castle&year_to=2000&owned=no").text
+        assert c.get("/sets?sort=bogus&dir=sideways&year_from=abc").status_code == 200
+        assert c.get("/minifigs?owned=no&sort=parts").status_code == 200 and c.get("/minifigs?sort=price").status_code == 200
+        assert c.get("/sets?sort=price").status_code == 200
+        # own the set (new) -> missing minifigs page and set page
+        sid = c.post("/api/collection", json={"kind": "set", "item_id": "2-1", "quantity": 2}).json()["id"]
+        miss = c.get("/missing").text
+        assert "Knight" in miss and "Archer" in miss and "0 of 6 minifigures owned" in miss     # (1+2) per copy x 2
+        assert "0 of 6" in c.get("/sets/2-1").text
+        c.post("/api/collection", json={"kind": "minifig", "item_id": "fig-a", "quantity": 2})
+        assert "2 of 6" in c.get("/sets/2-1").text and "Knight" not in c.get("/missing").text.split("Archer")[0].split("find")[-1]
+        assert "Owned" in c.get("/sets?owned=yes").text and "Old Castle" not in c.get("/sets?q=castle&owned=yes").text
+        # edit item details
+        r = c.patch(f"/api/collection/{sid}", json={"store": "Shop", "purchase_date": "2026-03-01",
+                                                      "box_condition": "mint", "status": "sealed", "notes": "gift"})
+        assert r.status_code == 200
+        assert c.patch(f"/api/collection/{sid}", json={"status": "weird"}).status_code == 422
+        page = c.get("/collection").text
+        assert "Shop" in page and "2026-03-01" in page and "sealed" in page and "Minifigs 2/6" in page
+        assert "2026-03-01" in c.get("/api/export.csv").text
+        # condition change colliding with an existing row -> 409
+        c.post("/api/collection", json={"kind": "set", "item_id": "2-1", "condition": "used"})
+        assert c.patch(f"/api/collection/{sid}", json={"condition": "used"}).status_code == 409
+        assert c.get("/").status_code == 200

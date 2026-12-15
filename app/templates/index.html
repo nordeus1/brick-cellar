@@ -3,14 +3,19 @@
 <div class="stats">
 <div class="stat"><span class="muted">Sets owned</span><b>{{ n_sets }}</b></div>
 <div class="stat"><span class="muted">Minifigures owned</span><b>{{ n_figs }}</b></div>
-<div class="stat"><span class="muted">Estimated value</span><b>{{ '%.2f'|format(value) }} {{ currency }}</b>
+<div class="stat"><span class="muted">Estimated value</span><b>{{ money(value) }}</b>
 {% if missing %}<span class="muted">{{ missing }} items without price</span>{% endif %}</div>
-<div class="stat"><span class="muted">Total spent</span><b>{{ '%.2f'|format(spent) }} {{ currency }}</b></div></div>
+<a class="stat" href="/missing"><span class="muted">Minifigures to find</span><b>{{ to_find }}</b><span class="muted">from sets you own</span></a>
+<div class="stat"><span class="muted">Total spent</span><b>{{ money(spent) }}</b></div></div>
 {% if catalog == 0 %}<div class="stat">Catalog is empty — {% if syncing.running %}sync running ({{ syncing.step }})… refresh in a minute.{% else %}<button onclick="startSync()">Download catalog now</button>{% endif %}</div>
 {% else %}<p class="muted">Catalog: {{ catalog }} sets · last sync {{ last_sync or 'never' }}</p>{% endif %}
+<h2>Collection value over time</h2><div class="stat">{{ chart }}</div>
+{% if gainers or losers %}<h2>Price changes, last 30 days</h2><div class="stats">
+{% for title, lst in (('Biggest gainers', gainers), ('Biggest drops', losers)) %}{% if lst %}<div class="stat"><h3>{{ title }}</h3><ul>
+{% for m in lst %}<li><a href="/{{ 'sets' if m.kind=='set' else 'minifigs' }}/{{ m.item_id }}">{{ names[m.item_id] }}</a> <span class="muted">({{ m.source }})</span> {{ '%+.1f'|format(m.pct) }}% · {{ money(m.last, m.currency) }}</li>{% endfor %}</ul></div>{% endif %}{% endfor %}</div>{% endif %}
 <h2>Recently added</h2>
 {% if recent %}<div class="grid">{% for it in recent %}
-<div class="card"><div class="img"><img src="{{ img_src(it.img, it.item_id) }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'"></div>
+<div class="card"><div class="img"><img {{ img_attrs(it.img, it.item_id) }} loading="lazy"></div>
 <div class="body"><div class="name">{{ it.name }}</div><span class="muted">{{ it.item_id|short_num if it.kind=='set' else it.item_id }} · {{ it.condition }} ×{{ it.quantity }}</span></div></div>{% endfor %}</div>
 {% else %}<p class="muted">Nothing yet. <a href="/sets"><u>Browse sets</u></a> and press “Add”.</p>{% endif %}
 {% endblock %}

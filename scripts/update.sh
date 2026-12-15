@@ -60,6 +60,14 @@ if [[ $DEPS -eq 1 ]]; then "$PIP" install -q --upgrade -r "$APP_DIR/requirements
 else "$PIP" install -q -r "$APP_DIR/requirements.txt"; fi
 "$PIP" freeze > "$BACKUPS/pip-freeze-$(date +%Y%m%d).txt"
 
+ENV_FILE=/etc/brick-cellar.env
+if [[ -f $ENV_FILE ]] && ! grep -q '^BRICKS_PASSWORD=' "$ENV_FILE"; then
+  PW=$(python3 -c 'import secrets;print(secrets.token_urlsafe(12))')
+  KEY=$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')
+  printf '\n# Login (added by update; empty password = no login)\nBRICKS_PASSWORD=%s\nBRICKS_SECRET_KEY=%s\n' "$PW" "$KEY" >> "$ENV_FILE"
+  echo ">> Login enabled. Password: $PW   (stored in $ENV_FILE; change it there)"
+fi
+
 echo ">> Restarting"
 systemctl restart brick-cellar
 for i in {1..20}; do

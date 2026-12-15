@@ -1,15 +1,34 @@
 {% extends "base.html" %}{% block content %}
 <h1>My collection</h1>
-<p>Estimated value: <b>{{ '%.2f'|format(value) }} {{ currency }}</b>{% if missing %} <span class="muted">({{ missing }} items without price)</span>{% endif %}</p>
+<p>Estimated value: <b>{{ money(value) }}</b>{% if missing %} <span class="muted">({{ missing }} items without price)</span>{% endif %}</p>
 <p><a class="btn ghost" href="/collection">All</a> <a class="btn ghost" href="/collection?kind=set">Sets</a> <a class="btn ghost" href="/collection?kind=minifig">Minifigs</a>
 <a class="btn ghost" href="/api/export.csv">Export CSV</a>
 {% if providers %}<button onclick="refreshPrices()">Refresh prices</button>{% else %}<span class="muted">No price provider configured — see Settings</span>{% endif %}</p>
 {% if not items %}<p class="muted">Empty. Add something from <a href="/sets"><u>Sets</u></a> or <a href="/minifigs"><u>Minifigures</u></a>.</p>{% else %}
-<table><tr><th></th><th>Item</th><th>Cond.</th><th>Qty</th><th>Paid</th><th>Market</th><th></th></tr>
-{% for it in items %}<tr><td><img src="{{ img_src(it.img, it.item_id) }}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'"></td>
-<td>{{ it.name }}<br><span class="muted">{{ it.kind }} {{ it.item_id|short_num if it.kind=='set' else it.item_id }}</span></td><td>{{ it.condition }}</td>
+<div class="tablewrap"><table><tr><th></th><th>Item</th><th>Cond.</th><th>Qty</th><th>Paid</th><th>Market</th><th></th></tr>
+{% for it in items %}<tr><td><img {{ img_attrs(it.img, it.item_id) }} loading="lazy"></td>
+<td>{{ it.name }}<br><span class="muted">{{ it.kind }} {{ it.item_id|short_num if it.kind=='set' else it.item_id }}</span>
+{% if it.status %}<span class="badge">{{ it.status|replace('_',' ') }}</span>{% endif %}
+{% if it.figs and it.figs.need %}<br><span class="muted">Minifigs {{ it.figs.have }}/{{ it.figs.need }}</span>{% endif %}
+{% if it.purchase_date or it.store %}<br><span class="muted">{{ it.purchase_date or '' }}{{ ' · ' if it.purchase_date and it.store }}{{ it.store or '' }}</span>{% endif %}</td><td>{{ it.condition }}{% if it.box_condition %}<br><span class="muted">box: {{ it.box_condition }}</span>{% endif %}</td>
 <td><button class="ghost" onclick="patchItem({{ it.id }},{quantity:{{ it.quantity-1 }}})">−</button> {{ it.quantity }} <button class="ghost" onclick="patchItem({{ it.id }},{quantity:{{ it.quantity+1 }}})">+</button></td>
-<td>{{ '%.2f'|format(it.purchase_price) if it.purchase_price is not none else '—' }}</td>
-<td><a href="#" onclick="setPrice({{ it.id }},'{{ currency }}');return false">{{ '%.2f'|format(it.price) if it.price else 'set' }}</a></td>
-<td><button class="ghost" onclick="delItem({{ it.id }})">✕</button></td></tr>{% endfor %}</table>{% endif %}
+<td>{{ money(it.purchase_price) if it.purchase_price is not none else '—' }}</td>
+<td><a href="#" onclick="setPrice({{ it.id }},'{{ currency }}');return false">{{ money(it.price) if it.price else 'set' }}</a></td>
+<td><button class="ghost" onclick="editItem({{ it.id }})">Edit</button> <button class="ghost" onclick="delItem({{ it.id }})">✕</button></td></tr>{% endfor %}</table></div>{% endif %}
+<script id="items-data" type="application/json">{{ items|tojson }}</script>
+<dialog id="edit"><form id="editform" onsubmit="return false">
+<h3 id="edit-title">Edit</h3>
+<div class="formgrid">
+<label>Condition<select name="condition"><option>new</option><option>used</option></select></label>
+<label>Quantity<input name="quantity" type="number" min="1" max="9999"></label>
+<label>Paid (per item)<input name="purchase_price" type="number" step="0.01" min="0"></label>
+<label>Purchase date<input name="purchase_date" type="date"></label>
+<label>Store<input name="store" placeholder="e.g. shop name"></label>
+<label>Box condition<select name="box_condition"><option value="">—</option><option>mint</option><option>good</option><option>worn</option><option>damaged</option><option>none</option></select></label>
+<label>Status<select name="status"><option value="">—</option><option value="sealed">sealed</option><option value="built">built</option><option value="displayed">displayed</option><option value="taken_apart">taken apart</option></select></label>
+<label>Market price (manual)<input name="manual_price" type="number" step="0.01" min="0"></label>
+</div>
+<label>Notes<textarea name="notes" rows="3" style="width:100%"></textarea></label>
+<p style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="ghost" onclick="document.getElementById('edit').close()">Cancel</button><button type="button" onclick="saveEdit()">Save</button></p>
+</form></dialog>
 {% endblock %}

@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -52,6 +52,10 @@ class CollectionItem(Base):
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     purchase_price: Mapped[float | None] = mapped_column(Float)
     notes: Mapped[str | None] = mapped_column(String)
+    purchase_date: Mapped[date | None] = mapped_column(Date)
+    store: Mapped[str | None] = mapped_column(String)
+    box_condition: Mapped[str | None] = mapped_column(String)   # mint | good | worn | damaged | none
+    status: Mapped[str | None] = mapped_column(String)          # sealed | built | displayed | taken_apart
     added_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
@@ -72,3 +76,26 @@ class Meta(Base):
     __tablename__ = "meta"
     key: Mapped[str] = mapped_column(String, primary_key=True)
     value: Mapped[str] = mapped_column(String)
+
+
+class PriceHistory(Base):
+    """One row per item/source/condition per day (the latest value of that day)."""
+    __tablename__ = "price_history"
+    __table_args__ = (Index("ix_price_history_item", "kind", "item_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String)
+    item_id: Mapped[str] = mapped_column(String)
+    source: Mapped[str] = mapped_column(String)
+    condition: Mapped[str] = mapped_column(String)
+    currency: Mapped[str] = mapped_column(String)
+    value: Mapped[float] = mapped_column(Float)
+    day: Mapped[date] = mapped_column(Date)
+
+
+class ValueSnapshot(Base):
+    """Estimated collection value per day, in the base currency (BRICKS_CURRENCY)."""
+    __tablename__ = "value_snapshots"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    total: Mapped[float] = mapped_column(Float)
+    items: Mapped[int] = mapped_column(Integer)
+    priced: Mapped[int] = mapped_column(Integer)

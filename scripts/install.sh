@@ -65,10 +65,16 @@ python3 -m venv "$APP_DIR/.venv"
 "$APP_DIR/.venv/bin/pip" install -q --upgrade pip
 "$APP_DIR/.venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
 
+NEW_PASSWORD=""
 if [[ ! -f $ENV_FILE ]]; then
+  NEW_PASSWORD=$(python3 -c 'import secrets;print(secrets.token_urlsafe(12))')
+  SECRET_KEY=$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')
   cat > "$ENV_FILE" <<ENV
 BRICKS_DATA_DIR=$DATA_DIR
 BRICKS_CURRENCY=EUR
+# Login (empty password = no login)
+BRICKS_PASSWORD=$NEW_PASSWORD
+BRICKS_SECRET_KEY=$SECRET_KEY
 # Optional integrations (leave empty to disable)
 REBRICKABLE_API_KEY=
 BRICKLINK_CONSUMER_KEY=
@@ -106,4 +112,5 @@ IP=$(hostname -I | awk '{print $1}')
 echo
 echo "BrickCellar installed: http://$IP:$PORT"
 echo "The catalog downloads in the background on first start (a few minutes)."
+[[ -n $NEW_PASSWORD ]] && echo "Login password: $NEW_PASSWORD   (stored in $ENV_FILE; change it there)"
 echo "Config: $ENV_FILE   Update: $APP_DIR/scripts/update.sh"

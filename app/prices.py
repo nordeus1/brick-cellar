@@ -1,13 +1,16 @@
 """Pluggable price providers. Add a class with `name`, `configured()` and `fetch()` to extend."""
 import logging
-from datetime import datetime
+import re
+import threading
+import time
+from datetime import date, datetime
 
 import requests
 from requests_oauthlib import OAuth1
 from sqlalchemy.orm import Session
 
-from . import config
-from .models import Price
+from . import config, fx
+from .models import Price, PriceHistory
 
 log = logging.getLogger("prices")
 
@@ -64,7 +67,73 @@ class BrickLinkProvider(PriceProvider):
         return (val, d.get("currency_code", config.CURRENCY)) if val else None
 
 
-PROVIDERS: list[PriceProvider] = [BrickLinkProvider()]
+class PromoKlockiProvider(PriceProvider):
+    """Lowest current price in Polish shops (api.promoklocki.pl, PLN). Sets only, new condition only.
+    The API publishes no response schema, so the parsing is deliberately tolerant."""
+    name = "promoklocki"
+    url = "https://api.promoklocki.pl/price/{}"
+    KEYS = ("price", "min_price", "minimal_price", "lowest_price", "lowest", "cena", "value")
+    _lock = threading.Lock()
+    _last = 0.0
+
+    def configured(self):
+        return True
+
+    @staticmethod
+    def number(item_id: str) -> int | None:
+        m = re.match(r"^(\d+)(?:-\d+)?$", item_id.strip())
+        return int(m.group(1)) if m else None
+
+    @classmethod
+    def parse(cls, data) -> float | None:
+        def num(v):
+            if isinstance(v, bool):
+                return None
+            if isinstance(v, (int, float)):
+                return float(v)
+            if isinstance(v, str):
+                m = re.search(r"\d+(?:[.,]\d+)?", v.replace(" ", "").replace("\u00a0", ""))
+                return float(m.group(0).replace(",", ".")) if m else None
+            return None
+        if isinstance(data, dict):
+            for k in cls.KEYS:
+                if k in data and num(data[k]) is not None:
+                    return num(data[k])
+            for v in data.values():          # nested object, e.g. {"data": {"price": ..}}
+                if isinstance(v, (dict, list)):
+                    r = cls.parse(v)
+                    if r:
+                        return r
+            return next((num(v) for v in data.values() if num(v)), None)
+        if isinstance(data, list):
+            vals = [r for r in (cls.parse(x) for x in data) if r]
+            return min(vals) if vals else None
+        return num(data)
+
+    def fetch(self, kind, item_id, condition):
+        n = self.number(item_id) if kind == "set" and condition == "new" else None
+        if n is None:
+            return None
+        with self._lock:                      # be polite: at most one request per second
+            wait = 1.0 - (time.time() - PromoKlockiProvider._last)
+            if wait > 0:
+                time.sleep(wait)
+            PromoKlockiProvider._last = time.time()
+            r = requests.get(self.url.format(n), timeout=15,
+                             headers={"User-Agent": f"BrickCellar/{config.VERSION}", "Accept": "application/json"})
+        if not r.ok:
+            log.warning("promoklocki %s -> %s", n, r.status_code)
+            return None
+        try:
+            data = r.json()
+        except ValueError:
+            data = r.text
+        val = self.parse(data)
+        return (val, "PLN") if val and val > 0 else None
+
+
+PROVIDERS: list[PriceProvider] = [BrickLinkProvider(), PromoKlockiProvider()]
+WATCH = "promoklocki"
 
 
 def refresh_item(db: Session, kind: str, item_id: str, condition: str) -> list[str]:
@@ -90,13 +159,55 @@ def set_price(db, kind, item_id, source, condition, value, currency=None):
         row = Price(kind=kind, item_id=item_id, source=source, condition=condition)
         db.add(row)
     row.value, row.currency, row.fetched_at = value, currency or config.CURRENCY, datetime.utcnow()
+    h = db.query(PriceHistory).filter_by(kind=kind, item_id=item_id, source=source, condition=condition,
+                                         day=date.today()).first()
+    if not h:
+        h = PriceHistory(kind=kind, item_id=item_id, source=source, condition=condition, day=date.today())
+        db.add(h)
+    h.value, h.currency = value, row.currency
     db.commit()
 
 
 def best_price(db, kind, item_id, condition) -> float | None:
-    """Manual price wins, otherwise the most recent provider price."""
-    rows = db.query(Price).filter_by(kind=kind, item_id=item_id, condition=condition).all()
+    """Value in the base currency. Manual price wins, otherwise the most recent provider price.
+    The promoklocki shop price is an offer, not a valuation, so it is kept out of the collection value."""
+    rows = [r for r in db.query(Price).filter_by(kind=kind, item_id=item_id, condition=condition).all()
+            if r.source != WATCH]
     if not rows:
         return None
     manual = [r for r in rows if r.source == "manual"]
-    return (manual or sorted(rows, key=lambda r: r.fetched_at, reverse=True))[0].value
+    r = (manual or sorted(rows, key=lambda r: r.fetched_at, reverse=True))[0]
+    return fx.convert(r.value, r.currency or config.CURRENCY, config.CURRENCY) if r.currency != config.CURRENCY else r.value
+
+
+PROVIDERS_BY_NAME = {p.name: p for p in PROVIDERS}
+
+
+def refresh_item_from(db, source: str, kind: str, item_id: str, condition: str) -> bool:
+    p = PROVIDERS_BY_NAME[source]
+    try:
+        res = p.fetch(kind, item_id, condition)
+    except Exception:  # noqa: BLE001
+        log.exception("provider %s failed", source)
+        return False
+    if res:
+        set_price(db, kind, item_id, source, condition, res[0], res[1])
+    return bool(res)
+
+
+def watch_price(db, set_num: str) -> Price | None:
+    return db.query(Price).filter_by(kind="set", item_id=set_num, source=WATCH, condition="new").first()
+
+
+def refresh_all(db: Session) -> int:
+    """Refresh every owned item, plus every set on the promoklocki watchlist."""
+    from .models import CollectionItem
+    seen = set()
+    n = 0
+    for c in db.query(CollectionItem).all():
+        seen.add((c.kind, c.item_id, c.condition))
+    for p in db.query(Price).filter_by(source=WATCH).all():
+        seen.add((p.kind, p.item_id, p.condition))
+    for kind, iid, cond in sorted(seen):
+        n += bool(refresh_item(db, kind, iid, cond))
+    return n

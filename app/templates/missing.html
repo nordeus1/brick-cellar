@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block content %}
+<h1>Minifigures to find</h1>
+<p class="muted">Minifigures that come with the sets you own but that you haven't added as owned yet ({{ to_find }} figure{{ '' if to_find==1 else 's' }}, {{ kinds }} different).
+Adding a minifigure to your collection (from here, a set page or the Minifigures list) removes it from this list.</p>
+{% if not rows %}<p>{% if to_find==0 %}Nothing missing. 🎉{% endif %} Own some sets first, or every minifigure of your sets is already in your collection.</p>{% endif %}
+{% for r in rows %}<div class="stat" style="margin-bottom:14px">
+<h3><a href="/sets/{{ r.set.set_num }}">{{ r.set.name }}</a> <span class="muted" style="font-size:14px">{{ r.set.set_num|short_num }} · {{ r.have }} of {{ r.need }} minifigures owned</span></h3>
+<div class="grid">{% for fig, n in r.missing %}
+<div class="card"><a href="/minifigs/{{ fig.fig_num }}"><div class="img"><img {{ img_attrs(fig.img_url, fig.fig_num) }} loading="lazy" alt=""></div></a>
+<div class="body"><div class="name">{{ fig.name }}</div><span class="muted">{{ fig.fig_num }} · missing ×{{ n }}</span></div>
+<div class="foot"><select class="cond"><option>new</option><option>used</option></select><button onclick="addItem('minifig','{{ fig.fig_num }}',this)">+ Add</button></div></div>{% endfor %}</div></div>{% endfor %}
+{% endblock %}

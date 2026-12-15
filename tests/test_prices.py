@@ -1,0 +1,114 @@
+import os
+import tempfile
+from datetime import date, timedelta
+
+os.environ.setdefault("BRICKS_DATA_DIR", tempfile.mkdtemp())
+os.environ["BRICKS_SYNC_ON_START"] = "0"
+os.environ["BRICKS_SCHEDULER"] = "0"
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from app import charts, config, fx, prices, valuation  # noqa: E402
+from app.db import SessionLocal  # noqa: E402
+from app.main import app  # noqa: E402
+from app.models import BrickSet, Meta, PriceHistory, Theme  # noqa: E402
+
+RATES = {"PLN": 1.0, "EUR": 4.0, "USD": 3.5, "_date": "2026-12-14"}
+
+
+@pytest.fixture
+def nbp(monkeypatch):
+    monkeypatch.setattr(fx, "_fetch", lambda: dict(RATES))
+    fx._cache.update(rates=None, at=0.0, display=None, display_at=0.0)
+
+
+def test_fx_convert_and_money(nbp, monkeypatch):
+    monkeypatch.setattr(config, "CURRENCY", "EUR")
+    assert fx.convert(10, "EUR", "PLN") == 40
+    assert fx.convert(40, "PLN", "EUR") == 10
+    assert fx.convert(5, "EUR", "EUR") == 5
+    assert fx.convert(5, "EUR", "XXX") is None
+    with TestClient(app):
+        fx.set_display_currency("PLN")
+        assert fx.money(10) == "40.00 PLN"
+        fx.set_display_currency("EUR")
+        assert fx.money(10) == "10.00 EUR" and fx.money(None) == "—"
+
+
+def test_money_falls_back_without_rates(monkeypatch):      # conftest: NBP offline
+    monkeypatch.setattr(config, "CURRENCY", "EUR")
+    with TestClient(app):
+        with SessionLocal() as db:
+            db.query(Meta).filter_by(key="nbp_rates").delete()
+            db.commit()
+        fx._cache.update(rates=None, at=0.0)
+        fx.set_display_currency("PLN")
+        assert fx.money(10) == "10.00 EUR"
+        fx.set_display_currency("EUR")
+
+
+def test_promoklocki_parse_and_number():
+    P = prices.PromoKlockiProvider
+    assert P.number("77777-1") == 77777 and P.number("77777") == 77777 and P.number("fig-0001") is None
+    assert P.parse(799.99) == 799.99
+    assert P.parse({"price": "1 299,90 zł"}) == 1299.90
+    assert P.parse({"data": {"lowest_price": 49}}) == 49
+    assert P.parse([{"price": 10}, {"price": 7.5}]) == 7.5
+    assert P.parse({"foo": "bar"}) is None
+
+
+def test_promoklocki_fetch(monkeypatch):
+    class R:
+        ok = True
+        def json(self): return {"price": 123.45}
+    seen = {}
+    monkeypatch.setattr(prices.requests, "get", lambda url, **k: seen.update(url=url, **k) or R())
+    monkeypatch.setattr(prices.time, "sleep", lambda s: None)
+    p = prices.PromoKlockiProvider()
+    assert p.fetch("set", "77777-1", "new") == (123.45, "PLN")
+    assert seen["url"].endswith("/price/77777") and "BrickCellar" in seen["headers"]["User-Agent"]
+    assert p.fetch("set", "77777-1", "used") is None and p.fetch("minifig", "fig-1", "new") is None
+
+
+def test_history_best_price_and_charts(nbp, monkeypatch):
+    monkeypatch.setattr(config, "CURRENCY", "EUR")
+    with TestClient(app):
+        with SessionLocal() as db:
+            prices.set_price(db, "set", "1-1", "bricklink", "new", 100, "EUR")
+            prices.set_price(db, "set", "1-1", "bricklink", "new", 110, "EUR")   # same day: replaced
+            assert db.query(PriceHistory).filter_by(item_id="1-1").count() == 1
+            prices.set_price(db, "set", "1-1", "promoklocki", "new", 40, "PLN")   # excluded from valuation
+            assert prices.best_price(db, "set", "1-1", "new") == 110
+            prices.set_price(db, "set", "2-1", "bricklink", "new", 400, "PLN")    # converted to base
+            assert prices.best_price(db, "set", "2-1", "new") == 100
+            prices.set_price(db, "set", "1-1", "manual", "new", 90, "EUR")
+            assert prices.best_price(db, "set", "1-1", "new") == 90
+            snap = valuation.take_snapshot(db)
+            assert snap.day == date.today()
+    pts = [(date.today() - timedelta(days=i), 10 + i) for i in range(5, -1, -1)]
+    assert "<svg" in charts.line_chart(pts, "PLN")
+    assert "Not enough data" in charts.line_chart(pts[:1])
+
+
+def test_cheapest_and_currency_endpoints(nbp, monkeypatch):
+    monkeypatch.setattr(config, "CURRENCY", "EUR")
+    monkeypatch.setattr(prices.PROVIDERS_BY_NAME["promoklocki"], "fetch", lambda k, i, c: (200.0, "PLN"))
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            if not db.get(BrickSet, "77777-1"):
+                db.add_all([Theme(id=9, name="X"), BrickSet(set_num="77777-1", name="Test Cheap Set", year=2017, theme_id=9)])
+                db.commit()
+        assert c.post("/api/cheapest/check?set_num=99999").status_code == 404
+        r = c.post("/api/cheapest/check?set_num=77777")
+        assert r.status_code == 200 and r.json() == {"set_num": "77777-1", "value": 200.0, "currency": "PLN"}
+        page = c.get("/cheapest").text
+        assert "Test Cheap Set" in page and "200.00" in page
+        assert c.post("/api/settings/currency", json={"currency": "PLN"}).status_code == 200
+        assert "PLN" in c.get("/cheapest").text
+        assert c.post("/api/settings/currency", json={"currency": "JPY"}).status_code == 400
+        assert "Cheapest in Polish shops" in c.get("/sets/77777-1").text
+        for u in ("/", "/collection", "/settings"):
+            assert c.get(u).status_code == 200
+        assert c.delete("/api/cheapest/77777-1").json()["deleted"]
+        assert "Test Cheap" not in c.get("/cheapest").text
+        c.post("/api/settings/currency", json={"currency": "EUR"})
