@@ -19,7 +19,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import auth, backup, charts, config, fx, mocs, prices, secrets_store, scheduler, sync, valuation
+from . import auth, backup, charts, cheapest, config, fx, mocs, prices, secrets_store, scheduler, sync, valuation
 from .db import SessionLocal, get_db, init_db
 from .models import (BrickSet, CollectionItem, Meta, Minifig, Price, PriceHistory, SetMinifig, Theme,
                      ValueSnapshot)
@@ -346,7 +346,12 @@ def missing_page(request: Request, db: Session = Depends(get_db)):
         rows=rows, to_find=to_find, n_missing=to_find, kinds=len(comp["to_find"]), tab="missing", sort="added", kind=""))
 
 
-@app.get("/cheapest", response_class=HTMLResponse)
+@app.get("/cheapest")
+def cheapest_old_url():
+    return RedirectResponse("/deals", status_code=301)
+
+
+@app.get("/deals", response_class=HTMLResponse)
 def cheapest_page(request: Request, db: Session = Depends(get_db)):
     """Separate list: lowest current price in Polish shops (promoklocki.pl) for every set you checked or own."""
     owned = owned_map(db, "set")
@@ -360,7 +365,10 @@ def cheapest_page(request: Request, db: Session = Depends(get_db)):
         rows.append({"set": st, "set_num": p.item_id, "value": p.value, "currency": p.currency, "at": p.fetched_at,
                      "owned": owned.get(p.item_id, 0), "paid": paid.get(p.item_id)})
     rows.sort(key=lambda r: (r["set"].name.lower() if r["set"] else r["set_num"]))
-    return templates.TemplateResponse(request, "cheapest.html", dict(rows=rows))
+    last = cheapest.last_run(db)
+    return templates.TemplateResponse(request, "cheapest.html", dict(
+        rows=rows, last=last, last_at=datetime.fromisoformat(last["at"]) if last else None,
+        n_owned=sum(1 for r in rows if r["owned"]), running=cheapest.status["running"]))
 
 
 @app.get("/settings", response_class=HTMLResponse)
@@ -553,22 +561,21 @@ def set_mocs(set_num: str, refresh: bool = False, db: Session = Depends(get_db))
 @app.post("/api/cheapest/check")
 def cheapest_check(set_num: str, db: Session = Depends(get_db)):
     sn = _norm_set(db, set_num)
-    res = prices.PROVIDERS_BY_NAME[prices.WATCH].fetch("set", sn, "new")
+    res, err = prices.PROVIDERS_BY_NAME[prices.WATCH].lookup("set", sn, "new")
     if not res:
-        raise HTTPException(502, "promoklocki.pl returned no price for this set"
-                            + (f" ({prices.PromoKlockiProvider.last_error})" if prices.PromoKlockiProvider.last_error else ""))
+        raise HTTPException(502, f"promoklocki.pl gave no price for {sn}: {err}")
     prices.set_price(db, "set", sn, prices.WATCH, "new", res[0], res[1])
     return {"set_num": sn, "value": res[0], "currency": res[1]}
 
 
 @app.post("/api/cheapest/refresh")
 def cheapest_refresh(db: Session = Depends(get_db)):
-    def run():
-        with SessionLocal() as d:
-            for p in d.query(Price).filter_by(source=prices.WATCH).all():
-                prices.refresh_item_from(d, prices.WATCH, p.kind, p.item_id, p.condition)
-    threading.Thread(target=run, daemon=True).start()
-    return {"started": True}
+    nums = cheapest.targets(db)
+    if not nums:
+        raise HTTPException(400, "Nothing to refresh yet: own a set or check one first")
+    if not cheapest.start(nums):
+        raise HTTPException(409, "A refresh is already running")
+    return {"started": True, "count": len(nums)}
 
 
 class BatchBody(BaseModel):
@@ -578,15 +585,21 @@ class BatchBody(BaseModel):
 @app.post("/api/cheapest/batch")
 def cheapest_batch(body: BatchBody):
     """Fetch promoklocki prices for several sets in the background (one request per second)."""
-    nums = [n for n in dict.fromkeys(body.set_nums)][:100]
-
-    def run():
-        with SessionLocal() as d:
-            for n in nums:
-                if d.get(BrickSet, n):
-                    prices.refresh_item_from(d, prices.WATCH, "set", n, "new")
-    threading.Thread(target=run, daemon=True).start()
+    nums = list(dict.fromkeys(body.set_nums))[:100]
+    if not cheapest.start(nums):
+        raise HTTPException(409, "A refresh is already running")
     return {"started": True, "count": len(nums)}
+
+
+@app.get("/api/cheapest/status")
+def cheapest_status(db: Session = Depends(get_db)):
+    return {**cheapest.status, "last": cheapest.last_run(db)}
+
+
+@app.delete("/api/cheapest")
+def cheapest_clear(db: Session = Depends(get_db)):
+    """Remove every entry (and its price history) from the cheapest list."""
+    return {"deleted": cheapest.clear(db)}
 
 
 @app.delete("/api/cheapest/{set_num}")

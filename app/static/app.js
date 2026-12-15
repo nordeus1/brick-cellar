@@ -1,4 +1,18 @@
-function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2200)}
+// ---- notifications: a clearly visible banner on every page (above dialogs), kept across reloads
+function notify(msg,type,ms){
+  type=type||'ok';const box=document.getElementById('notices');if(!box)return;
+  const n=document.createElement('div');n.className='notice '+type;n.setAttribute('role',type==='err'?'alert':'status');
+  const ic=document.createElement('span');ic.className='ic';ic.textContent=type==='err'?'✕':type==='warn'?'!':'✓';
+  const t=document.createElement('span');t.className='tx';t.textContent=msg;
+  const x=document.createElement('button');x.className='x';x.textContent='×';x.title='Dismiss';x.onclick=()=>{n.remove();hideBox()};
+  n.append(ic,t,x);box.appendChild(n);
+  if(box.showPopover&&!box.matches(':popover-open'))try{box.showPopover()}catch(e){}
+  setTimeout(()=>{n.remove();hideBox()},ms||(type==='err'?9000:5000))}
+function hideBox(){const b=document.getElementById('notices');if(b&&!b.children.length&&b.hidePopover)try{b.hidePopover()}catch(e){}}
+function toast(msg){notify(msg,'ok')}
+function flash(msg,type){try{sessionStorage.setItem('flash',JSON.stringify({msg,type:type||'ok'}))}catch(e){}}
+function reloadWith(msg,type){flash(msg,type);location.reload()}
+document.addEventListener('DOMContentLoaded',()=>{try{const f=sessionStorage.getItem('flash');if(f){sessionStorage.removeItem('flash');const o=JSON.parse(f);notify(o.msg,o.type)}}catch(e){}});
 function popup(title,lines,autoclose){
   const d=document.getElementById('popup');document.getElementById('popup-title').textContent=title;
   const ul=document.getElementById('popup-lines');ul.innerHTML='';
@@ -6,7 +20,7 @@ function popup(title,lines,autoclose){
   if(!d.open)d.showModal();clearTimeout(popup.t);if(autoclose)popup.t=setTimeout(()=>d.open&&d.close(),autoclose)}
 async function api(method,url,body){
   const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
-  if(!r.ok){let m=r.statusText;try{m=(await r.json()).detail||m}catch(e){}toast('Error: '+m);throw new Error(m)}
+  if(!r.ok){let m=r.statusText;try{m=(await r.json()).detail||m}catch(e){}notify(m,'err');throw new Error(m)}
   return r.json()}
 async function addItem(kind,id,btn){
   const cond=(btn.closest('.card,.detail')?.querySelector('select.cond')?.value)||'new';
@@ -14,18 +28,34 @@ async function addItem(kind,id,btn){
   popup('Added to your collection',[(r.name||id)+' · '+cond+' · you now own ×'+r.quantity],2500);
   const card=btn.closest('.card');const b=card?.querySelector('.badge');if(b){b.hidden=false;b.textContent='Owned'}
   if(card&&card.classList.contains('tile')){card.remove()}}
-async function patchItem(id,body){await api('PATCH','/api/collection/'+id,body);location.reload()}
-async function delItem(id){if(confirm('Remove from collection?')){await api('DELETE','/api/collection/'+id);location.reload()}}
-async function setPrice(id,cur){const v=prompt('Manual price ('+cur+'):');if(v===null||isNaN(parseFloat(v)))return;patchItem(id,{manual_price:parseFloat(v)})}
-async function refreshPrices(){try{const r=await api('POST','/api/prices/refresh');toast('Price refresh started');setTimeout(()=>location.reload(),5000)}catch(e){}}
+async function patchItem(id,body,msg){await api('PATCH','/api/collection/'+id,body);reloadWith(msg||(body.quantity!==undefined?'Quantity set to '+body.quantity:'Saved'))}
+async function delItem(id){if(confirm('Remove from collection?')){await api('DELETE','/api/collection/'+id);reloadWith('Removed from your collection')}}
+async function setPrice(id,cur){const v=prompt('Manual price ('+cur+'):');if(v===null||isNaN(parseFloat(v)))return;patchItem(id,{manual_price:parseFloat(v)},'Manual price saved')}
+async function refreshPrices(){try{await api('POST','/api/prices/refresh');notify('Price refresh started in the background. Reload in a minute to see the new prices.')}catch(e){}}
 async function setCurrency(c){
   const r=await fetch('/api/settings/currency',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({currency:c})});
-  if(r.ok){location.reload();return}
+  if(r.ok){reloadWith('Display currency set to '+c);return}
   let m=r.statusText;try{m=(await r.json()).detail||m}catch(e){}
-  popup('Currency not changed',[m]);document.getElementById('popup').addEventListener('close',()=>location.reload(),{once:true})}
-async function checkCheapest(n){n=(n||'').trim();if(!n)return;try{const r=await api('POST','/api/cheapest/check?set_num='+encodeURIComponent(n));toast('Cheapest: '+r.value.toFixed(2)+' '+r.currency);setTimeout(()=>location.reload(),900)}catch(e){}}
+  reloadWith('Currency not changed: '+m,'err')}
+async function checkCheapest(n){n=(n||'').trim();if(!n)return;notify('Checking '+n+'…','warn',2500);
+  try{const r=await api('POST','/api/cheapest/check?set_num='+encodeURIComponent(n));reloadWith('Cheapest for '+r.set_num.replace(/-1$/,'')+': '+r.value.toFixed(2)+' '+r.currency)}catch(e){}}
+async function removeCheapest(sn){await api('DELETE','/api/cheapest/'+encodeURIComponent(sn));reloadWith('Removed '+sn.replace(/-1$/,'')+' from the list')}
+async function clearCheapest(){if(!confirm('Remove ALL entries (and their price history) from the cheapest list?'))return;
+  const r=await api('DELETE','/api/cheapest');reloadWith('Cleared the list: '+r.deleted+' entries removed')}
+function watchRefresh(){const box=document.getElementById('progress');if(box)box.hidden=false;
+  const t=setInterval(async()=>{try{const s=await (await fetch('/api/cheapest/status')).json();
+    const pct=s.total?Math.round(100*s.done/s.total):0;const bar=document.getElementById('progbar');if(bar)bar.style.width=pct+'%';
+    const tx=document.getElementById('progtext');if(tx)tx.textContent='Refreshing '+s.done+' of '+s.total+' · '+s.ok+' updated'+(s.failed.length?' · '+s.failed.length+' failed':'');
+    if(!s.running){clearInterval(t);const l=s.last||{ok:s.ok,total:s.total,failed:s.failed};
+      if(l.failed&&l.failed.length)reloadWith('Refresh finished: '+l.ok+' of '+l.total+' updated, '+l.failed.length+' failed (details on the Deals page)','warn');
+      else reloadWith('Refresh finished: all '+l.ok+' prices updated')}}catch(e){}},1200)}
+async function refreshCheapest(){const r=await api('POST','/api/cheapest/refresh');notify('Refreshing '+r.count+' sets, about '+r.count+' seconds…','warn',4000);watchRefresh()}
 async function fetchPL(btn){const sets=JSON.parse(btn.dataset.sets);const r=await api('POST','/api/cheapest/batch',{set_nums:sets});
-  toast('Fetching '+r.count+' prices, about '+r.count+' s…');setTimeout(()=>location.reload(),Math.min(r.count*1200+1500,60000))}
+  notify('Fetching shop prices for '+r.count+' sets…','warn',4000);watchPage(r.count)}
+function watchPage(){const t=setInterval(async()=>{try{const s=await (await fetch('/api/cheapest/status')).json();
+  if(!s.running){clearInterval(t);const l=s.last||{ok:s.ok,total:s.total,failed:s.failed};
+    reloadWith(l.failed&&l.failed.length?'Done: '+l.ok+' of '+l.total+' prices found, '+l.failed.length+' without a price':'Done: all '+l.ok+' prices updated',l.failed&&l.failed.length?'warn':'ok')}}catch(e){}},1200)}
+if(window.CHEAPEST_RUNNING)document.addEventListener('DOMContentLoaded',watchRefresh);
 async function addSetFigs(sn,btn){const cond=btn.closest('p,.foot,.addall').querySelector('select.cond').value;
   const r=await api('POST','/api/collection/set-minifigs',{set_num:sn,condition:cond});
   showBulk(r)}
@@ -34,13 +64,13 @@ function showBulk(r){const lines=r.names.length?r.names.map(n=>'+ '+n):['Nothing
   popup('Added '+r.added+' minifigure'+(r.added==1?'':'s'),lines);
   document.getElementById('popup').addEventListener('close',()=>location.reload(),{once:true})}
 async function addSeries(id,btn){const c=await api('POST','/api/collection/series-minifigs',{theme_id:id,dry_run:true});
-  if(!c.to_add){toast('Nothing to add: you already own all '+c.total+' minifigures');return}
+  if(!c.to_add){notify('Nothing to add: you already own all '+c.total+' minifigures','warn');return}
   if(!confirm('Add '+c.to_add+' minifigure(s) from “'+btn.dataset.name+'” as new? ('+c.already_owned+' already owned, skipped)'))return;
   const r=await api('POST','/api/collection/series-minifigs',{theme_id:id});showBulk(r)}
 async function loadMocs(sn){
   const box=document.getElementById('mocs');box.textContent='Loading…';
   const r=await fetch('/api/sets/'+encodeURIComponent(sn)+'/mocs');
-  if(!r.ok){let m=r.statusText;try{m=(await r.json()).detail||m}catch(e){}box.textContent=m;return}
+  if(!r.ok){let m=r.statusText;try{m=(await r.json()).detail||m}catch(e){}box.textContent=m;notify(m,'err');return}
   const d=await r.json();box.innerHTML='';
   const h=document.createElement('p');h.className='muted';
   h.textContent=d.count?d.count+' alternate build(s) made only from this set\'s parts (Rebrickable). The API doesn\'t say whether instructions are free, so check the MOC page.':'No alternate builds listed on Rebrickable for this set.';box.appendChild(h);
@@ -51,13 +81,13 @@ async function loadMocs(sn){
     const s=document.createElement('span');s.className='muted';s.textContent=[m.designer&&'by '+m.designer,m.parts&&m.parts+' parts',m.year].filter(Boolean).join(' · ');
     b.append(n,s);a.append(im,b);g.appendChild(a)}
   box.appendChild(g)}
-async function saveSecret(n){const el=document.getElementById('sec-'+n);const v=el.value.trim();if(!v){toast('Paste a value first');return}
-  await api('PUT','/api/secrets/'+n,{value:v});el.value='';popup('Saved',['Stored encrypted. The value will not be shown again.'],2000);setTimeout(()=>location.reload(),1500)}
-async function removeSecret(n){if(confirm('Remove the saved value of '+n+'?')){await api('DELETE','/api/secrets/'+n);location.reload()}}
+async function saveSecret(n){const el=document.getElementById('sec-'+n);const v=el.value.trim();if(!v){notify('Paste a value first','warn');return}
+  await api('PUT','/api/secrets/'+n,{value:v});el.value='';reloadWith('Saved '+n+' (stored encrypted, not shown again)')}
+async function removeSecret(n){if(confirm('Remove the saved value of '+n+'?')){await api('DELETE','/api/secrets/'+n);reloadWith('Removed '+n)}}
 function filterCollection(q){q=q.trim().toLowerCase();let n=0;
   document.querySelectorAll('.citem').forEach(e=>{const ok=!q||e.dataset.search.includes(q);e.hidden=!ok;if(ok)n++});
   const nm=document.getElementById('nomatch');if(nm)nm.hidden=n>0}
-async function startSync(){await api('POST','/api/sync');toast('Catalog sync started');setTimeout(()=>location.reload(),3000)}
+async function startSync(){await api('POST','/api/sync');reloadWith('Catalog sync started in the background')}
 // Image fallback chain: try each alternative source in data-alt, then show a "no image" placeholder.
 function imgFail(el){
   const alts=(el.dataset.alt||'').split('|').filter(Boolean);
@@ -65,7 +95,7 @@ function imgFail(el){
   el.onerror=null;
   const ph=document.createElement('span');ph.className='ph';ph.textContent='no image';el.replaceWith(ph)}
 
-async function backupNow(){try{const r=await api('POST','/api/backup/now');toast('Saved '+r.saved);setTimeout(()=>location.reload(),1500)}catch(e){}}
+async function backupNow(){try{const r=await api('POST','/api/backup/now');reloadWith('Backup saved: '+r.saved)}catch(e){}}
 if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{})}
 
 // ---- edit dialog on the collection page
@@ -85,4 +115,4 @@ async function saveEdit(){
   body.quantity=parseInt(f.elements.quantity.value||'1',10);
   body.purchase_price=f.elements.purchase_price.value===''?null:parseFloat(f.elements.purchase_price.value);
   if(f.elements.manual_price.value!=='')body.manual_price=parseFloat(f.elements.manual_price.value);
-  await api('PATCH','/api/collection/'+editingId,body);location.reload()}
+  await api('PATCH','/api/collection/'+editingId,body);reloadWith('Changes saved')}

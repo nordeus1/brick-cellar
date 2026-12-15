@@ -77,7 +77,6 @@ class PromoKlockiProvider(PriceProvider):
     KEYS = ("price", "min_price", "minimal_price", "lowest_price", "lowest", "cena", "value")
     _lock = threading.Lock()
     _last = 0.0
-    last_error = ""
 
     def configured(self):
         return True
@@ -113,22 +112,25 @@ class PromoKlockiProvider(PriceProvider):
             return min(vals) if vals else None
         return num(data)
 
-    def fetch(self, kind, item_id, condition):
+    def lookup(self, kind, item_id, condition) -> tuple[tuple[float, str] | None, str]:
+        """(price, "") on success, (None, reason) otherwise. The reason is shown in the UI."""
         n = self.number(item_id) if kind == "set" and condition == "new" else None
         if n is None:
-            return None
-        with self._lock:                      # be polite: at most one request per second
-            wait = 1.0 - (time.time() - PromoKlockiProvider._last)
-            if wait > 0:
-                time.sleep(wait)
-            PromoKlockiProvider._last = time.time()
-            r = requests.get(self.url.format(n), timeout=15,
-                             headers={"User-Agent": f"BrickCellar/{config.VERSION}", "Accept": "application/json"})
-        PromoKlockiProvider.last_error = ""
+            return None, "not a set number"
+        try:
+            with self._lock:                  # be polite: at most one request per second
+                wait = 1.0 - (time.time() - PromoKlockiProvider._last)
+                if wait > 0:
+                    time.sleep(wait)
+                PromoKlockiProvider._last = time.time()
+                r = requests.get(self.url.format(n), timeout=15,
+                                 headers={"User-Agent": f"BrickCellar/{config.VERSION}", "Accept": "application/json"})
+        except requests.RequestException as e:
+            log.warning("promoklocki %s: %s", n, e)
+            return None, f"network error: {type(e).__name__}"
         if not r.ok:
             log.warning("promoklocki %s -> %s", n, r.status_code)
-            PromoKlockiProvider.last_error = f"HTTP {r.status_code}"
-            return None
+            return None, f"HTTP {r.status_code}"
         try:
             data = r.json()
         except ValueError:
@@ -137,20 +139,22 @@ class PromoKlockiProvider(PriceProvider):
         if not (val and val > 0):
             body = (r.text or "")[:200]
             log.warning("promoklocki %s: no price in response: %s", n, body)
-            PromoKlockiProvider.last_error = f"unrecognised answer: {body}"
-            return None
-        return val, "PLN"
+            return None, f"no price in answer: {body}" if body else "empty answer"
+        return (val, "PLN"), ""
+
+    def fetch(self, kind, item_id, condition):
+        return self.lookup(kind, item_id, condition)[0]
 
 
 PROVIDERS: list[PriceProvider] = [BrickLinkProvider(), PromoKlockiProvider()]
 WATCH = "promoklocki"
 
 
-def refresh_item(db: Session, kind: str, item_id: str, condition: str) -> list[str]:
+def refresh_item(db: Session, kind: str, item_id: str, condition: str, skip: tuple = ()) -> list[str]:
     """Refresh one item from every configured provider. Returns sources updated."""
     updated = []
     for p in PROVIDERS:
-        if not p.configured():
+        if not p.configured() or p.name in skip:
             continue
         try:
             res = p.fetch(kind, item_id, condition)
@@ -193,31 +197,16 @@ def best_price(db, kind, item_id, condition) -> float | None:
 PROVIDERS_BY_NAME = {p.name: p for p in PROVIDERS}
 
 
-def refresh_item_from(db, source: str, kind: str, item_id: str, condition: str) -> bool:
-    p = PROVIDERS_BY_NAME[source]
-    try:
-        res = p.fetch(kind, item_id, condition)
-    except Exception:  # noqa: BLE001
-        log.exception("provider %s failed", source)
-        return False
-    if res:
-        set_price(db, kind, item_id, source, condition, res[0], res[1])
-    return bool(res)
-
-
 def watch_price(db, set_num: str) -> Price | None:
     return db.query(Price).filter_by(kind="set", item_id=set_num, source=WATCH, condition="new").first()
 
 
 def refresh_all(db: Session) -> int:
-    """Refresh every owned item, plus every set on the promoklocki watchlist."""
+    """Refresh every owned item from the market price providers. (The promoklocki list is refreshed by
+    cheapest.py, which reports per-set results.)"""
     from .models import CollectionItem
-    seen = set()
+    seen = {(c.kind, c.item_id, c.condition) for c in db.query(CollectionItem).all()}
     n = 0
-    for c in db.query(CollectionItem).all():
-        seen.add((c.kind, c.item_id, c.condition))
-    for p in db.query(Price).filter_by(source=WATCH).all():
-        seen.add((p.kind, p.item_id, p.condition))
     for kind, iid, cond in sorted(seen):
-        n += bool(refresh_item(db, kind, iid, cond))
+        n += bool(refresh_item(db, kind, iid, cond, skip=(WATCH,)))
     return n
