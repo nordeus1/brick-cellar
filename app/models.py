@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import Date, DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -52,6 +52,10 @@ class CollectionItem(Base):
     quantity: Mapped[int] = mapped_column(Integer, default=1)
     purchase_price: Mapped[float | None] = mapped_column(Float)
     notes: Mapped[str | None] = mapped_column(String)
+    purchase_date: Mapped[date | None] = mapped_column(Date)
+    store: Mapped[str | None] = mapped_column(String)
+    box_condition: Mapped[str | None] = mapped_column(String)   # mint | good | worn | damaged | none
+    status: Mapped[str | None] = mapped_column(String)          # sealed | built | displayed | taken_apart
     added_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 

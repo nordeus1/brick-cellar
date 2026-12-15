@@ -1,17 +1,23 @@
 {% extends "base.html" %}{% block content %}
 <h1>{{ title }} <span class="muted" style="font-size:16px">{{ total }} results</span></h1>
-{% if kind=='set' %}<p><a class="btn {{ '' if tab!='upcoming' else 'ghost' }}" href="?tab=released&q={{ q|urlencode }}&theme={{ theme or '' }}">Released</a>
-<a class="btn {{ 'ghost' if tab!='upcoming' else '' }}" href="?tab=upcoming&q={{ q|urlencode }}&theme={{ theme or '' }}">Upcoming</a></p>{% endif %}
-<form class="bar" method="get">{% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}<input name="q" value="{{ q }}" placeholder="Search by name or number…" autofocus>
+{% if kind=='set' %}<p><a class="btn {{ '' if tab!='upcoming' else 'ghost' }}" href="?{{ qs(filters, tab='released') }}">Released</a>
+<a class="btn {{ 'ghost' if tab!='upcoming' else '' }}" href="?{{ qs(filters, tab='upcoming') }}">Upcoming</a></p>{% endif %}
+<form class="bar" method="get">{% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
+<input name="q" value="{{ q }}" placeholder="Search by name or number…" autofocus>
 {% if themes %}<select name="theme"><option value="">All themes</option>{% for t in themes %}<option value="{{ t.id }}" {{ 'selected' if t.id==theme }}>{{ t.name }}</option>{% endfor %}</select>{% endif %}
-<button>Search</button></form>
+{% if kind=='set' %}<input name="year_from" value="{{ filters.year_from }}" placeholder="Year from" inputmode="numeric" style="width:95px">
+<input name="year_to" value="{{ filters.year_to }}" placeholder="to" inputmode="numeric" style="width:70px">{% endif %}
+<select name="owned"><option value="">Owned or not</option><option value="yes" {{ 'selected' if filters.owned=='yes' }}>Owned</option><option value="no" {{ 'selected' if filters.owned=='no' }}>Not owned</option></select>
+<select name="sort">{% for k,label in sorts %}<option value="{{ k }}" {{ 'selected' if filters.sort==k }}>Sort: {{ label }}</option>{% endfor %}</select>
+<select name="dir"><option value="desc" {{ 'selected' if filters.dir=='desc' }}>↓ high to low</option><option value="asc" {{ 'selected' if filters.dir=='asc' }}>↑ low to high</option></select>
+<button>Apply</button> <a class="btn ghost" href="?{{ qs({'tab': tab}) }}">Reset</a></form>
 {% if not items %}<p class="muted">No results.{% if total==0 and not q %} The catalog may still be syncing — see Settings.{% endif %}</p>{% endif %}
 <div class="grid">{% for it in items %}
 <div class="card"><a href="{{ '/sets/'+it.id if kind=='set' else '/minifigs/'+it.id }}"><div class="img"><img {{ img_attrs(it.img, it.id) }} loading="lazy" alt=""></div></a>
 <div class="body"><div class="name">{{ it.name }}</div><span class="muted">{{ it.id|short_num if kind=='set' else it.id }} · {{ it.sub }}</span>
 <span class="badge" {{ 'hidden' if it.id not in owned }}>Owned{% if owned.get(it.id,0)>1 %} ×{{ owned[it.id] }}{% endif %}</span></div>
 <div class="foot"><select class="cond"><option>new</option><option>used</option></select><button onclick="addItem('{{ kind }}','{{ it.id }}',this)">+ Add</button></div></div>{% endfor %}</div>
-<div class="pager">{% if page>1 %}<a class="btn ghost" href="?tab={{ tab or '' }}&q={{ q|urlencode }}&theme={{ theme or '' }}&page={{ page-1 }}">← Prev</a>{% endif %}
+<div class="pager">{% if page>1 %}<a class="btn ghost" href="?{{ qs(filters, page=page-1) }}">← Prev</a>{% endif %}
 <span class="muted">Page {{ page }} / {{ pages or 1 }}</span>
-{% if page<pages %}<a class="btn ghost" href="?tab={{ tab or '' }}&q={{ q|urlencode }}&theme={{ theme or '' }}&page={{ page+1 }}">Next →</a>{% endif %}</div>
+{% if page<pages %}<a class="btn ghost" href="?{{ qs(filters, page=page+1) }}">Next →</a>{% endif %}</div>
 {% endblock %}

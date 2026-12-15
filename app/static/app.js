@@ -22,3 +22,22 @@ function imgFail(el){
 
 async function backupNow(){try{const r=await api('POST','/api/backup/now');toast('Saved '+r.saved);setTimeout(()=>location.reload(),1500)}catch(e){}}
 if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{})}
+
+// ---- edit dialog on the collection page
+let editingId=null;
+function editItem(id){
+  const items=JSON.parse(document.getElementById('items-data').textContent);
+  const it=items.find(x=>x.id===id);if(!it)return;
+  editingId=id;const f=document.getElementById('editform');
+  document.getElementById('edit-title').textContent=it.name;
+  for(const k of ['condition','quantity','purchase_price','purchase_date','store','box_condition','status','notes'])f.elements[k].value=it[k]??'';
+  f.elements.manual_price.value='';
+  document.getElementById('edit').showModal()}
+async function saveEdit(){
+  const f=document.getElementById('editform');const body={};
+  for(const k of ['condition','store','box_condition','status','notes','purchase_date'])body[k]=f.elements[k].value||null;
+  body.condition=f.elements.condition.value;
+  body.quantity=parseInt(f.elements.quantity.value||'1',10);
+  body.purchase_price=f.elements.purchase_price.value===''?null:parseFloat(f.elements.purchase_price.value);
+  if(f.elements.manual_price.value!=='')body.manual_price=parseFloat(f.elements.manual_price.value);
+  await api('PATCH','/api/collection/'+editingId,body);location.reload()}

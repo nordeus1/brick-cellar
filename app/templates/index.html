@@ -5,6 +5,7 @@
 <div class="stat"><span class="muted">Minifigures owned</span><b>{{ n_figs }}</b></div>
 <div class="stat"><span class="muted">Estimated value</span><b>{{ '%.2f'|format(value) }} {{ currency }}</b>
 {% if missing %}<span class="muted">{{ missing }} items without price</span>{% endif %}</div>
+<a class="stat" href="/missing"><span class="muted">Minifigures to find</span><b>{{ to_find }}</b><span class="muted">from sets you own</span></a>
 <div class="stat"><span class="muted">Total spent</span><b>{{ '%.2f'|format(spent) }} {{ currency }}</b></div></div>
 {% if catalog == 0 %}<div class="stat">Catalog is empty — {% if syncing.running %}sync running ({{ syncing.step }})… refresh in a minute.{% else %}<button onclick="startSync()">Download catalog now</button>{% endif %}</div>
 {% else %}<p class="muted">Catalog: {{ catalog }} sets · last sync {{ last_sync or 'never' }}</p>{% endif %}

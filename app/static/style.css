@@ -34,3 +34,10 @@ td img{width:56px;height:42px;object-fit:contain;background:#fff;border-radius:4
 .tablewrap{overflow-x:auto}
 @media(max-width:600px){main{padding:12px}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 nav{padding:8px 10px;gap:2px}nav .brand{margin-right:6px}nav a.l{padding:6px 8px}.stat b{font-size:22px}td,th{padding:6px}}
+
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);max-width:560px;width:92vw}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+.formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:10px}
+label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
+label input,label select,label textarea{color:var(--fg)}textarea{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg)}
+a.stat{display:block}

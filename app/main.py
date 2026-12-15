@@ -4,6 +4,7 @@ import shutil
 import tempfile
 import threading
 from datetime import date, datetime
+from urllib.parse import urlencode
 from pathlib import Path
 from contextlib import asynccontextmanager
 
@@ -13,7 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import auth, backup, config, prices, scheduler, sync
@@ -103,53 +105,147 @@ def dashboard(request: Request, db: Session = Depends(get_db)):
     n_figs = db.query(func.coalesce(func.sum(CollectionItem.quantity), 0)).filter_by(kind="minifig").scalar()
     spent = db.query(func.coalesce(func.sum(CollectionItem.purchase_price * CollectionItem.quantity), 0)).scalar()
     recent = db.query(CollectionItem).order_by(CollectionItem.added_at.desc()).limit(8).all()
-    return templates.TemplateResponse(request, "index.html", dict(
+    to_find = sum(n for _, n in completeness(db)["to_find"].values())
+    return templates.TemplateResponse(request, "index.html", dict(to_find=to_find,
         n_sets=n_sets, n_figs=n_figs, value=value, missing=missing, spent=round(spent or 0, 2),
         recent=[enrich(db, c) for c in recent], catalog=db.query(BrickSet).count(),
         last_sync=meta(db, "last_sync"), syncing=sync.status))
 
 
-def enrich(db, c):
+def completeness(db) -> dict:
+    """For every owned set: how many of its minifigure slots you own (minifigures are tracked separately
+    in the collection), which are missing, and the overall to-find list."""
+    sets = owned_map(db, "set")
+    if not sets:
+        return {"sets": {}, "to_find": {}}
+    figs_owned = owned_map(db, "minifig")
+    rows = (db.query(SetMinifig, Minifig).join(Minifig, Minifig.fig_num == SetMinifig.fig_num)
+            .filter(SetMinifig.set_num.in_(list(sets))).all())
+    per_set: dict[str, dict] = {sn: {"need": 0, "have": 0, "missing": []} for sn in sets}
+    need_total: dict[str, int] = {}
+    fig_obj: dict[str, Minifig] = {}
+    for sm, fig in rows:
+        need = sm.quantity * sets[sm.set_num]
+        have = min(figs_owned.get(fig.fig_num, 0), need)
+        e = per_set[sm.set_num]
+        e["need"] += need
+        e["have"] += have
+        if have < need:
+            e["missing"].append((fig, need - have))
+        need_total[fig.fig_num] = need_total.get(fig.fig_num, 0) + need
+        fig_obj[fig.fig_num] = fig
+    to_find = {fn: (fig_obj[fn], n - figs_owned.get(fn, 0)) for fn, n in need_total.items()
+               if n > figs_owned.get(fn, 0)}
+    return {"sets": per_set, "to_find": to_find}
+
+
+def _figs_summary(e):
+    return {"need": e["need"], "have": e["have"]} if e else None
+
+
+def enrich(db, c, comp=None):
     m = db.get(BrickSet, c.item_id) if c.kind == "set" else db.get(Minifig, c.item_id)
     return {"id": c.id, "kind": c.kind, "item_id": c.item_id, "name": m.name if m else c.item_id,
             "img": m.img_url if m else None, "condition": c.condition, "quantity": c.quantity,
-            "purchase_price": c.purchase_price, "notes": c.notes,
+            "purchase_price": c.purchase_price, "notes": c.notes, "store": c.store,
+            "purchase_date": c.purchase_date.isoformat() if c.purchase_date else None,
+            "box_condition": c.box_condition, "status": c.status,
+            "figs": _figs_summary((comp or {}).get("sets", {}).get(c.item_id)) if c.kind == "set" else None,
             "price": prices.best_price(db, c.kind, c.item_id, c.condition)}
 
 
+def _int(v: str) -> int | None:
+    return int(v) if str(v).strip().lstrip("-").isdigit() else None
+
+
+def qs(filters: dict, **override) -> str:
+    """Query string for links: current filters plus overrides, empty values dropped."""
+    merged = {**filters, **override}
+    return urlencode({k: v for k, v in merged.items() if v not in (None, "")})
+
+
+templates.env.globals["qs"] = qs
+
+
+def _price_sort_subq(kind: str):
+    """Highest known price per item (any source/condition): only used to sort lists."""
+    return (select(Price.item_id.label("iid"), func.max(Price.value).label("pv"))
+            .where(Price.kind == kind).group_by(Price.item_id).subquery())
+
+
+def _apply_owned(query, id_col, kind: str, owned: str):
+    if owned in ("yes", "no"):
+        ids = select(CollectionItem.item_id).where(CollectionItem.kind == kind)
+        query = query.filter(id_col.in_(ids) if owned == "yes" else ~id_col.in_(ids))
+    return query
+
+
+def _sorted(query, columns: dict, sort: str, direction: str, default: str, id_col, kind: str):
+    sort = sort if sort in columns or sort == "price" else default
+    asc = direction == "asc"
+    if sort == "price":
+        sub = _price_sort_subq(kind)
+        query = query.outerjoin(sub, sub.c.iid == id_col)
+        col = sub.c.pv
+    else:
+        col = columns[sort]
+    return query.order_by(col.asc().nulls_last() if asc else col.desc().nulls_last(), id_col), sort, "asc" if asc else "desc"
+
+
 @app.get("/sets", response_class=HTMLResponse)
-def sets_page(request: Request, q: str = "", theme: str = "", tab: str = "released", page: int = 1,
+def sets_page(request: Request, q: str = "", theme: str = "", tab: str = "released", year_from: str = "",
+              year_to: str = "", owned: str = "", sort: str = "year", dir: str = "desc", page: int = 1,
               db: Session = Depends(get_db)):
-    qs = db.query(BrickSet)
+    query = db.query(BrickSet)
     if q:
-        qs = qs.filter(or_(BrickSet.name.ilike(f"%{q}%"), BrickSet.set_num.ilike(f"{q}%")))
-    theme_id = int(theme) if theme.strip().isdigit() else None   # the form sends theme="" for "All themes"
+        query = query.filter(or_(BrickSet.name.ilike(f"%{q}%"), BrickSet.set_num.ilike(f"{q}%")))
+    theme_id = _int(theme)   # the form sends theme="" for "All themes"
     if theme_id:
-        qs = qs.filter(BrickSet.theme_id == theme_id)
+        query = query.filter(BrickSet.theme_id == theme_id)
+    y_from, y_to = _int(year_from), _int(year_to)
+    if y_from is not None:
+        query = query.filter(BrickSet.year >= y_from)
+    if y_to is not None:
+        query = query.filter(BrickSet.year <= y_to)
+    query = _apply_owned(query, BrickSet.set_num, "set", owned)
     # Announced sets (future year) live in their own tab so they don't bury the released ones.
     tab = "upcoming" if tab == "upcoming" else "released"
     this_year = date.today().year
-    qs = qs.filter(BrickSet.year > this_year) if tab == "upcoming" else qs.filter(or_(BrickSet.year <= this_year, BrickSet.year.is_(None)))
-    total = qs.count()
-    items = qs.order_by(BrickSet.year.desc(), BrickSet.name).offset((page - 1) * PAGE).limit(PAGE).all()
+    query = (query.filter(BrickSet.year > this_year) if tab == "upcoming"
+             else query.filter(or_(BrickSet.year <= this_year, BrickSet.year.is_(None))))
+    total = query.count()
+    query, sort, dir = _sorted(query, {"year": BrickSet.year, "name": BrickSet.name, "parts": BrickSet.num_parts},
+                               sort, dir, "year", BrickSet.set_num, "set")
+    items = query.offset((page - 1) * PAGE).limit(PAGE).all()
     themes = db.query(Theme).order_by(Theme.name).all()
+    filters = dict(tab=tab, q=q, theme=theme_id or "", year_from=y_from if y_from is not None else "",
+                   year_to=y_to if y_to is not None else "", owned=owned, sort=sort, dir=dir)
     return templates.TemplateResponse(request, "catalog.html", dict(
-        kind="set", title="Sets", items=[{"id": s.set_num, "name": s.name, "img": s.img_url,
-                                         "sub": set_sub(s)} for s in items],
-        owned=owned_map(db, "set"), q=q, theme=theme_id, themes=themes, tab=tab, page=page, total=total, pages=-(-total // PAGE)))
+        kind="set", title="Sets", items=[{"id": s.set_num, "name": s.name, "img": s.img_url, "sub": set_sub(s)} for s in items],
+        owned=owned_map(db, "set"), q=q, theme=theme_id, themes=themes, tab=tab, filters=filters,
+        sorts=[("year", "Year"), ("name", "Name"), ("parts", "Parts"), ("price", "Price")],
+        page=page, total=total, pages=-(-total // PAGE)))
 
 
 @app.get("/minifigs", response_class=HTMLResponse)
-def minifigs_page(request: Request, q: str = "", page: int = 1, db: Session = Depends(get_db)):
-    qs = db.query(Minifig)
+def minifigs_page(request: Request, q: str = "", owned: str = "", sort: str = "name", dir: str = "asc",
+                  page: int = 1, db: Session = Depends(get_db)):
+    query = db.query(Minifig)
     if q:
-        qs = qs.filter(or_(Minifig.name.ilike(f"%{q}%"), Minifig.fig_num.ilike(f"{q}%")))
-    total = qs.count()
-    items = qs.order_by(Minifig.name).offset((page - 1) * PAGE).limit(PAGE).all()
+        query = query.filter(or_(Minifig.name.ilike(f"%{q}%"), Minifig.fig_num.ilike(f"{q}%")))
+    query = _apply_owned(query, Minifig.fig_num, "minifig", owned)
+    total = query.count()
+    query, sort, dir = _sorted(query, {"name": Minifig.name, "parts": Minifig.num_parts},
+                               sort, dir, "name", Minifig.fig_num, "minifig")
+    items = query.offset((page - 1) * PAGE).limit(PAGE).all()
+    filters = dict(q=q, owned=owned, sort=sort, dir=dir)
     return templates.TemplateResponse(request, "catalog.html", dict(
-        kind="minifig", title="Minifigures", items=[{"id": m.fig_num, "name": m.name, "img": m.img_url,
-                                                    "sub": f"{m.num_parts} parts" if m.num_parts else "parts n/a"} for m in items],
-        owned=owned_map(db, "minifig"), q=q, theme=None, themes=[], tab=None, page=page, total=total, pages=-(-total // PAGE)))
+        kind="minifig", title="Minifigures",
+        items=[{"id": m.fig_num, "name": m.name, "img": m.img_url,
+                "sub": f"{m.num_parts} parts" if m.num_parts else "parts n/a"} for m in items],
+        owned=owned_map(db, "minifig"), q=q, theme=None, themes=[], tab=None, filters=filters,
+        sorts=[("name", "Name"), ("parts", "Parts"), ("price", "Price")],
+        page=page, total=total, pages=-(-total // PAGE)))
 
 
 @app.get("/sets/{set_num}", response_class=HTMLResponse)
@@ -160,8 +256,9 @@ def set_detail(request: Request, set_num: str, db: Session = Depends(get_db)):
     figs = (db.query(Minifig, SetMinifig.quantity).join(SetMinifig, SetMinifig.fig_num == Minifig.fig_num)
             .filter(SetMinifig.set_num == set_num).all())
     theme = db.get(Theme, s.theme_id) if s.theme_id else None
+    comp = completeness(db)["sets"].get(set_num)
     return templates.TemplateResponse(request, "set_detail.html", dict(
-        s=s, theme=theme, figs=figs, owned=owned_map(db, "set").get(set_num, 0),
+        s=s, theme=theme, figs=figs, comp=comp, owned=owned_map(db, "set").get(set_num, 0),
         price_new=prices.best_price(db, "set", set_num, "new"), price_used=prices.best_price(db, "set", set_num, "used"),
         owned_figs=owned_map(db, "minifig")))
 
@@ -184,11 +281,25 @@ def collection_page(request: Request, kind: str = "", db: Session = Depends(get_
     qs = db.query(CollectionItem)
     if kind in ("set", "minifig"):
         qs = qs.filter_by(kind=kind)
-    items = [enrich(db, c) for c in qs.order_by(CollectionItem.added_at.desc())]
+    comp = completeness(db)
+    items = [enrich(db, c, comp) for c in qs.order_by(CollectionItem.added_at.desc())]
     value, missing = collection_value(db)
     return templates.TemplateResponse(request, "collection.html", dict(
         items=items, kind=kind, value=value, missing=missing,
         providers=[p.name for p in prices.PROVIDERS if p.configured()]))
+
+
+@app.get("/missing", response_class=HTMLResponse)
+def missing_page(request: Request, db: Session = Depends(get_db)):
+    comp = completeness(db)
+    rows = []
+    for sn, e in comp["sets"].items():
+        if e["missing"]:
+            st = db.get(BrickSet, sn)
+            rows.append({"set": st, "need": e["need"], "have": e["have"], "missing": e["missing"]})
+    rows.sort(key=lambda r: (-len(r["missing"]), r["set"].name if r["set"] else ""))
+    return templates.TemplateResponse(request, "missing.html", dict(
+        rows=rows, to_find=sum(n for _, n in comp["to_find"].values()), kinds=len(comp["to_find"])))
 
 
 @app.get("/settings", response_class=HTMLResponse)
@@ -208,6 +319,10 @@ class AddItem(BaseModel):
     condition: str = Field("new", pattern="^(new|used)$")
     purchase_price: float | None = None
     notes: str | None = None
+    purchase_date: date | None = None
+    store: str | None = None
+    box_condition: str | None = Field(None, pattern="^(mint|good|worn|damaged|none)$")
+    status: str | None = Field(None, pattern="^(sealed|built|displayed|taken_apart)$")
 
 
 class UpdateItem(BaseModel):
@@ -215,6 +330,10 @@ class UpdateItem(BaseModel):
     condition: str | None = Field(None, pattern="^(new|used)$")
     purchase_price: float | None = None
     notes: str | None = None
+    purchase_date: date | None = None
+    store: str | None = None
+    box_condition: str | None = Field(None, pattern="^(mint|good|worn|damaged|none)$")
+    status: str | None = Field(None, pattern="^(sealed|built|displayed|taken_apart)$")
     manual_price: float | None = None
 
 
@@ -248,7 +367,11 @@ def update_item(cid: int, body: UpdateItem, db: Session = Depends(get_db)):
         return {"deleted": True}
     for k, v in data.items():
         setattr(row, k, v)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "You already have that item in this condition; edit that row instead")
     if manual is not None:
         prices.set_price(db, row.kind, row.item_id, "manual", row.condition, manual)
     return {"ok": True}
@@ -366,10 +489,12 @@ def health():
 def export_csv(db: Session = Depends(get_db)):
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["kind", "id", "name", "condition", "quantity", "purchase_price", "market_price", "notes"])
+    w.writerow(["kind", "id", "name", "condition", "quantity", "purchase_price", "market_price", "purchase_date",
+                "store", "box_condition", "status", "notes"])
     for c in db.query(CollectionItem):
         e = enrich(db, c)
         w.writerow([e["kind"], e["item_id"], e["name"], e["condition"], e["quantity"],
-                    e["purchase_price"], e["price"], e["notes"] or ""])
+                    e["purchase_price"], e["price"], e["purchase_date"] or "", e["store"] or "",
+                    e["box_condition"] or "", e["status"] or "", e["notes"] or ""])
     return Response(buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": "attachment; filename=bricks-collection.csv"})

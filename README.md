@@ -9,7 +9,9 @@ Self-hosted tracker for your brick collection: a searchable catalog of sets and 
 
 ## Features
 - Catalog of sets, themes and minifigures, including which minifigures are in which set (synced from Rebrickable's public CSV dumps, no API key needed)
-- Add sets and minifigures with one click (new or used), adjust quantity, record what you paid
+- Add sets and minifigures with one click (new or used), adjust quantity, record what you paid; edit details per item (purchase date, store, box condition, built/sealed status, notes)
+- Search and filter by name or number, theme, year range, owned or not; sort by year, name, parts or price
+- "Missing minifigs": the minifigures of sets you own that you haven't added yet, with one-click add
 - Market prices from BrickLink (6-month sold average), plus manual prices that always win
 - Dashboard with owned counts, estimated value and total spent; CSV export
 - Updates with a single script, automatic database backup and rollback
