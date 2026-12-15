@@ -71,7 +71,7 @@ if [[ ! -f $ENV_FILE ]]; then
   SECRET_KEY=$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')
   cat > "$ENV_FILE" <<ENV
 BRICKS_DATA_DIR=$DATA_DIR
-BRICKS_CURRENCY=EUR
+BRICKS_CURRENCY=PLN
 # Login (empty password = no login)
 BRICKS_PASSWORD=$NEW_PASSWORD
 BRICKS_SECRET_KEY=$SECRET_KEY

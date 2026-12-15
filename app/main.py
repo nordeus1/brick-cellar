@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 from pathlib import Path
 from contextlib import asynccontextmanager
 
+import requests
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -18,7 +19,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import auth, backup, charts, config, fx, prices, scheduler, sync, valuation
+from . import auth, backup, charts, config, fx, mocs, prices, scheduler, sync, valuation
 from .db import SessionLocal, get_db, init_db
 from .models import (BrickSet, CollectionItem, Meta, Minifig, Price, PriceHistory, SetMinifig, Theme,
                      ValueSnapshot)
@@ -223,11 +224,14 @@ def sets_page(request: Request, q: str = "", theme: str = "", tab: str = "releas
                                sort, dir, "year", BrickSet.set_num, "set")
     items = query.offset((page - 1) * PAGE).limit(PAGE).all()
     themes = db.query(Theme).order_by(Theme.name).all()
+    fig_counts = dict(db.query(SetMinifig.set_num, func.count(SetMinifig.fig_num))
+                      .filter(SetMinifig.set_num.in_([s.set_num for s in items])).group_by(SetMinifig.set_num).all())
     filters = dict(tab=tab, q=q, theme=theme_id or "", year_from=y_from if y_from is not None else "",
                    year_to=y_to if y_to is not None else "", owned=owned, sort=sort, dir=dir)
     return templates.TemplateResponse(request, "catalog.html", dict(
         kind="set", title="Sets", items=[{"id": s.set_num, "name": s.name, "img": s.img_url, "sub": set_sub(s),
-                "price": prices.best_price(db, "set", s.set_num, "new"), "promo": prices.watch_price(db, s.set_num)}
+                "price": prices.best_price(db, "set", s.set_num, "new"), "promo": prices.watch_price(db, s.set_num),
+                "figs": fig_counts.get(s.set_num, 0)}
                for s in items],
         owned=owned_map(db, "set"), q=q, theme=theme_id, themes=themes, theme_name=(db.get(Theme, theme_id).name if theme_id and db.get(Theme, theme_id) else ""), tab=tab, filters=filters,
         sorts=[("year", "Year"), ("name", "Name"), ("parts", "Parts"), ("price", "Price")],
@@ -389,20 +393,21 @@ def add_item(body: AddItem, db: Session = Depends(get_db)):
         row = CollectionItem(**body.model_dump())
         db.add(row)
     db.commit()
-    return {"id": row.id, "quantity": row.quantity}
+    return {"id": row.id, "quantity": row.quantity, "name": exists.name}
 
 
 def _add_missing_figs(db, wanted: dict[str, int], condition: str) -> dict:
     """Add minifigures you don't own yet (in any condition). Returns counts."""
     have = set(owned_map(db, "minifig"))
-    added = 0
+    names = []
     for fig, q in wanted.items():
         if fig in have:
             continue
         db.add(CollectionItem(kind="minifig", item_id=fig, quantity=q, condition=condition))
-        added += 1
+        m = db.get(Minifig, fig)
+        names.append(f"{m.name if m else fig} ({fig}) ×{q}")
     db.commit()
-    return {"added": added, "already_owned": len(wanted) - added, "total": len(wanted)}
+    return {"added": len(names), "names": names, "already_owned": len(wanted) - len(names), "total": len(wanted)}
 
 
 class BulkSet(BaseModel):
@@ -452,7 +457,7 @@ def add_series_minifigs(body: BulkTheme, db: Session = Depends(get_db)):
     if body.dry_run:
         have = set(owned_map(db, "minifig"))
         n = sum(1 for f in wanted if f not in have)
-        return {"added": 0, "to_add": n, "already_owned": len(wanted) - n, "total": len(wanted)}
+        return {"added": 0, "names": [], "to_add": n, "already_owned": len(wanted) - n, "total": len(wanted)}
     return _add_missing_figs(db, wanted, body.condition)
 
 
@@ -510,6 +515,20 @@ def _norm_set(db, raw: str) -> str:
     if not db.get(BrickSet, sn):
         raise HTTPException(404, f"Set {raw} not found in the catalog")
     return sn
+
+
+@app.get("/api/sets/{set_num}/mocs")
+def set_mocs(set_num: str, refresh: bool = False, db: Session = Depends(get_db)):
+    """Alternate builds (MOCs) from Rebrickable that can be built from this set's parts."""
+    if not db.get(BrickSet, set_num):
+        raise HTTPException(404, "Set not found")
+    try:
+        d = mocs.alternates(set_num, refresh)
+    except mocs.MocError as e:
+        raise HTTPException(400, str(e))
+    except requests.RequestException as e:
+        raise HTTPException(502, f"Rebrickable is not reachable: {e}")
+    return {"count": len(d["mocs"]), "mocs": d["mocs"]}
 
 
 @app.post("/api/cheapest/check")

@@ -61,6 +61,11 @@ else "$PIP" install -q -r "$APP_DIR/requirements.txt"; fi
 "$PIP" freeze > "$BACKUPS/pip-freeze-$(date +%Y%m%d).txt"
 
 ENV_FILE=/etc/brick-cellar.env
+# v0.4.2: PLN is the default currency. Installs created with the old installer default (EUR) are switched over.
+if [[ -f $ENV_FILE ]] && grep -q '^BRICKS_CURRENCY=EUR$' "$ENV_FILE"; then
+  sed -i 's/^BRICKS_CURRENCY=EUR$/BRICKS_CURRENCY=PLN/' "$ENV_FILE"
+  echo ">> Default currency switched from EUR to PLN in $ENV_FILE (set BRICKS_CURRENCY back if you want EUR)"
+fi
 if [[ -f $ENV_FILE ]] && ! grep -q '^BRICKS_PASSWORD=' "$ENV_FILE"; then
   PW=$(python3 -c 'import secrets;print(secrets.token_urlsafe(12))')
   KEY=$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')
