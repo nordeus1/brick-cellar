@@ -28,7 +28,6 @@ LABELS = {
     "BRICKLINK_TOKEN": "BrickLink token value",
     "BRICKLINK_TOKEN_SECRET": "BrickLink token secret",
     "BRICKSET_API_KEY": "Brickset API key",
-    "BRICKECONOMY_API_KEY": "BrickEconomy API key",
 }
 NAMES = list(LABELS)
 BRICKLINK_NAMES = [n for n in NAMES if n.startswith("BRICKLINK_")]
@@ -61,7 +60,7 @@ def decrypt(name: str, salt_b64: str, blob_b64: str) -> str | None:
 
 
 def _env(name: str) -> str:
-    if name in ("REBRICKABLE_API_KEY", "BRICKSET_API_KEY", "BRICKECONOMY_API_KEY"):
+    if name in ("REBRICKABLE_API_KEY", "BRICKSET_API_KEY"):
         return getattr(config, name)
     return config.BRICKLINK.get(name.removeprefix("BRICKLINK_").lower(), "")
 

@@ -1,4 +1,4 @@
-"""Brickset/BrickEconomy extra data and deal feed items
+"""Brickset extra data and deal feed items
 
 Revision ID: 0006
 Revises: 0005
@@ -19,9 +19,6 @@ def upgrade():
                     sa.Column('rating', sa.Float()), sa.Column('instructions', sa.Integer()),
                     sa.Column('first_date', sa.Date()), sa.Column('exit_date', sa.Date()),
                     sa.Column('retail_price', sa.Float()), sa.Column('retail_currency', sa.String()),
-                    sa.Column('economy_at', sa.DateTime()), sa.Column('eco_value', sa.Float()),
-                    sa.Column('eco_retail', sa.Float()), sa.Column('eco_growth', sa.Float()),
-                    sa.Column('eco_retired', sa.String()), sa.Column('eco_raw', sa.String()),
                     sa.PrimaryKeyConstraint('set_num'))
     op.create_table('deal_items',
                     sa.Column('id', sa.Integer(), nullable=False),

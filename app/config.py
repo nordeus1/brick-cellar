@@ -45,7 +45,6 @@ TIMEZONE = os.getenv("BRICKS_TZ", "Europe/Warsaw")      # zone used to display t
 
 # Extra data sources (all optional)
 BRICKSET_API_KEY = os.getenv("BRICKSET_API_KEY", "")
-BRICKECONOMY_API_KEY = os.getenv("BRICKECONOMY_API_KEY", "")
 # Deal feeds: "name|url;name|url". RSS or Atom. Reddit works out of the box; edit if a feed URL changes.
 DEAL_FEEDS = os.getenv("BRICKS_DEAL_FEEDS", "Reddit r/LegoDeals|https://www.reddit.com/r/LegoDeals/new/.rss;"
                                             "Pepper.pl LEGO|https://www.pepper.pl/rss/tag/lego")

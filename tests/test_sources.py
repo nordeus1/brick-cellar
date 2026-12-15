@@ -9,7 +9,7 @@ from datetime import date  # noqa: E402
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import brickeconomy, brickset, feeds  # noqa: E402
+from app import brickset, feeds  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import BrickSet, DealItem, SetExtra, SetRetirement  # noqa: E402
@@ -58,14 +58,6 @@ def test_brickset_key_never_in_url(monkeypatch):
     assert "75192-1" in out and "SECRETKEY" not in seen["url"] and seen["data"]["apiKey"] == "SECRETKEY"
 
 
-def test_brickeconomy_tolerant_parse():
-    data = {"set": {"name": "x", "valuation": {"current_value_new": "$1,234.50"}, "retail_price": 849.99,
-                    "growth": {"yearly_growth": 12.5}, "retirement_date": "2026-12-31"}}
-    p = brickeconomy.parse(data)
-    assert p["eco_value"] == 1234.5 and p["eco_retail"] == 849.99 and p["eco_growth"] == 12.5 and p["eco_retired"] == "2026-12-31"
-    assert brickeconomy.parse({"foo": 1}) == {"eco_value": None, "eco_retail": None, "eco_growth": None, "eco_retired": None}
-
-
 def test_feed_parsing_rss_atom_and_matching():
     posts = feeds.parse(RSS)
     assert [p["guid"] for p in posts] == ["g1", "g2"] and posts[0]["published"].year == 2026
@@ -98,7 +90,6 @@ def test_feed_refresh_deals_page_and_alert(monkeypatch):
 
 def test_extra_endpoints_need_a_key(monkeypatch):
     monkeypatch.setattr(brickset, "configured", lambda: False)
-    monkeypatch.setattr(brickeconomy, "configured", lambda: False)
     with TestClient(app) as c:
         with SessionLocal() as db:
             if not db.get(BrickSet, "75192-1"):

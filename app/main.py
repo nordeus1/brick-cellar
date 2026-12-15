@@ -20,7 +20,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import alerts, auth, backup, brickeconomy, brickset, charts, cheapest, config, diagnostics, feeds, fx, mocs, prices, retirement, secrets_store, scheduler, sync, timefmt, updates, valuation
+from . import alerts, auth, backup, brickset, charts, cheapest, config, diagnostics, feeds, fx, mocs, prices, retirement, secrets_store, scheduler, sync, timefmt, updates, valuation
 from .db import SessionLocal, get_db, init_db
 from .models import (BrickSet, CollectionItem, Meta, Minifig, Price, PriceHistory, SetExtra, SetMinifig, SetRetirement, Theme, DealItem,
                      ValueSnapshot)
@@ -453,7 +453,7 @@ def set_detail(request: Request, set_num: str, db: Session = Depends(get_db)):
         price_new=prices.best_price(db, "set", set_num, "new"), price_used=prices.best_price(db, "set", set_num, "used"),
         owned_figs=owned_map(db, "minifig"), promo=prices.watch_price(db, set_num),
         history=_history_chart(db, "set", set_num), n_set=set_num, retire=db.get(SetRetirement, set_num),
-        extra=db.get(SetExtra, set_num), has_brickset=brickset.configured(), has_economy=brickeconomy.configured(),
+        extra=db.get(SetExtra, set_num), has_brickset=brickset.configured(),
         age=(date.today().year - s.year) if s.year else None))
 
 
@@ -1020,25 +1020,16 @@ def refresh_feeds(db: Session = Depends(get_db)):
 
 @app.post("/api/sets/{set_num}/extra")
 def refresh_set_extra(set_num: str, db: Session = Depends(get_db)):
-    """Fetch Brickset and/or BrickEconomy data for one set, for whichever keys are configured."""
+    """Fetch Brickset data for one set."""
     if not db.get(BrickSet, set_num):
         raise HTTPException(404, "Set not found")
-    if not (brickset.configured() or brickeconomy.configured()):
-        raise HTTPException(400, "Add a Brickset or BrickEconomy API key in Settings first")
-    done, errors = [], []
-    if brickset.configured():
-        try:
-            n = brickset.refresh(db, [set_num])
-            (done if n else errors).append("Brickset" if n else "Brickset does not know this set")
-        except brickset.BricksetError as e:
-            errors.append(f"Brickset: {e}")
-    if brickeconomy.configured():
-        try:
-            brickeconomy.refresh_one(db, set_num)
-            done.append("BrickEconomy")
-        except brickeconomy.EconomyError as e:
-            errors.append(f"BrickEconomy: {e}")
-    return {"done": done, "errors": errors}
+    if not brickset.configured():
+        raise HTTPException(400, "Add a Brickset API key in Settings first")
+    try:
+        n = brickset.refresh(db, [set_num])
+    except brickset.BricksetError as e:
+        return {"done": [], "errors": [f"Brickset: {e}"]}
+    return {"done": ["Brickset"], "errors": []} if n else {"done": [], "errors": ["Brickset does not know this set"]}
 
 
 @app.post("/api/extra/refresh-owned")

@@ -119,7 +119,7 @@ class SetRetirement(Base):
 
 
 class SetExtra(Base):
-    """Extra per-set data from Brickset and BrickEconomy (fetched on demand, refreshed weekly for owned sets)."""
+    """Extra per-set data from Brickset (fetched on demand, refreshed weekly for owned sets)."""
     __tablename__ = "set_extra"
     set_num: Mapped[str] = mapped_column(String, primary_key=True)
     brickset_at: Mapped[datetime | None] = mapped_column(DateTime)
@@ -130,12 +130,6 @@ class SetExtra(Base):
     exit_date: Mapped[date | None] = mapped_column(Date)
     retail_price: Mapped[float | None] = mapped_column(Float)
     retail_currency: Mapped[str | None] = mapped_column(String)
-    economy_at: Mapped[datetime | None] = mapped_column(DateTime)
-    eco_value: Mapped[float | None] = mapped_column(Float)
-    eco_retail: Mapped[float | None] = mapped_column(Float)
-    eco_growth: Mapped[float | None] = mapped_column(Float)
-    eco_retired: Mapped[str | None] = mapped_column(String)
-    eco_raw: Mapped[str | None] = mapped_column(String)
 
 
 class DealItem(Base):
