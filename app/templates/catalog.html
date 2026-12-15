@@ -19,7 +19,8 @@
 <div class="body"><div class="name">{{ it.name }}</div><span class="muted">{{ it.id|short_num if kind=='set' else it.id }} · {{ it.sub }}</span>
 <br><span class="muted">{% if it.price %}Market {{ money(it.price) }}{% else %}Market —{% endif %}{% if kind=='set' %} · PL {% if it.promo %}<b>{{ money(it.promo.value, it.promo.currency) }}</b>{% else %}—{% endif %}{% endif %}</span>
 <span class="badge" {{ 'hidden' if it.id not in owned }}>Owned{% if owned.get(it.id,0)>1 %} ×{{ owned[it.id] }}{% endif %}</span></div>
-<div class="foot"><select class="cond"><option>new</option><option>used</option></select><button onclick="addItem('{{ kind }}','{{ it.id }}',this)">+ Add</button></div></div>{% endfor %}</div>
+<div class="foot"><select class="cond"><option>new</option><option>used</option></select><button onclick="addItem('{{ kind }}','{{ it.id }}',this)">+ Add</button>
+{% if kind=='set' and it.figs %}<button class="ghost" title="Add all {{ it.figs }} minifigures of this set" onclick="addSetFigs('{{ it.id }}',this)">+ {{ it.figs }} figs</button>{% endif %}</div></div>{% endfor %}</div>
 <div class="pager">{% if page>1 %}<a class="btn ghost" href="?{{ qs(filters, page=page-1) }}">← Prev</a>{% endif %}
 <span class="muted">Page {{ page }} / {{ pages or 1 }}</span>
 {% if page<pages %}<a class="btn ghost" href="?{{ qs(filters, page=page+1) }}">Next →</a>{% endif %}</div>

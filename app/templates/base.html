@@ -13,4 +13,4 @@
 <a class="l {{ 'active' if p.startswith('/settings') }}" href="/settings">Settings</a>
 <select id="curpick" title="Display currency (NBP rates)" onchange="setCurrency(this.value)" style="margin-left:auto;width:auto">{% for c in currency_options() %}<option{{ ' selected' if c==display_cur() }}>{{ c }}</option>{% endfor %}</select>
 {% if login_on() %}<form method="post" action="/logout" ><button class="ghost" style="color:#fff;border-color:rgba(255,255,255,.5)">Sign out</button></form>{% endif %}</nav>
-<main>{% block content %}{% endblock %}</main><div id="toast"></div><script src="/static/app.js"></script></body></html>
+<main>{% block content %}{% endblock %}</main><div id="toast"></div><dialog id="popup"><h3 id="popup-title"></h3><ul id="popup-lines" style="max-height:50vh;overflow:auto;padding-left:18px"></ul><form method="dialog"><button>OK</button></form></dialog><script src="/static/app.js"></script></body></html>

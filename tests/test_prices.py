@@ -131,7 +131,7 @@ def test_bulk_minifigs_and_list_prices(nbp, monkeypatch):
             db.add(CollectionItem(kind="minifig", item_id="fig-9002", quantity=1, condition="used"))
             db.commit()
         r = c.post("/api/collection/set-minifigs", json={"set_num": "900-1"}).json()
-        assert r == {"added": 1, "already_owned": 1, "total": 2}
+        assert r["added"] == 1 and r["already_owned"] == 1 and r["total"] == 2 and "A (fig-9001) ×2" in r["names"][0]
         assert c.post("/api/collection/set-minifigs", json={"set_num": "nope"}).status_code == 404
         d = c.post("/api/collection/series-minifigs", json={"theme_id": 50, "dry_run": True}).json()
         assert d["to_add"] == 1 and d["total"] == 3          # sub-theme included, owned skipped
@@ -142,3 +142,29 @@ def test_bulk_minifigs_and_list_prices(nbp, monkeypatch):
         page = c.get("/sets?theme=50&q=Pack").text
         assert "PL" in page and "Add all minifigures of" in page and "20.00 EUR" in page
         assert c.post("/api/cheapest/batch", json={"set_nums": ["900-1"]}).json()["count"] == 1
+
+
+def test_mocs_endpoint(monkeypatch):
+    from app import mocs
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            if not db.get(BrickSet, "902-1"):
+                db.add(BrickSet(set_num="902-1", name="Moc Base", year=2020))
+                db.commit()
+        monkeypatch.setattr(config, "REBRICKABLE_API_KEY", "")
+        assert c.get("/api/sets/902-1/mocs").status_code == 400
+        monkeypatch.setattr(config, "REBRICKABLE_API_KEY", "k")
+
+        class R:
+            ok, status_code = True, 200
+            def json(self): return {"next": None, "results": [{"name": "Cool", "moc_url": "https://x/m", "moc_img_url": None,
+                                                                "num_parts": 10, "year": 2021, "designer_name": "D", "designer_url": "u"}]}
+        seen = {}
+        monkeypatch.setattr(mocs.requests, "get", lambda url, **k: seen.update(url=url, **k) or R())
+        d = c.get("/api/sets/902-1/mocs").json()
+        assert d["count"] == 1 and d["mocs"][0]["designer"] == "D" and seen["url"].endswith("/sets/902-1/alternates/")
+        assert seen["headers"]["Authorization"] == "key k"
+        monkeypatch.setattr(mocs.requests, "get", lambda *a, **k: 1 / 0)      # second call is served from the cache
+        assert c.get("/api/sets/902-1/mocs").json()["count"] == 1
+        assert "Rebrickable ↗" in c.get("/sets/902-1").text
+        assert c.get("/api/sets/nope/mocs").status_code == 404
