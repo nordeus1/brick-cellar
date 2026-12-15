@@ -5,7 +5,7 @@
 <button>Search</button></form>
 {% if not items %}<p class="muted">No results.{% if total==0 and not q %} The catalog may still be syncing — see Settings.{% endif %}</p>{% endif %}
 <div class="grid">{% for it in items %}
-<div class="card"><a href="{{ '/sets/'+it.id if kind=='set' else '#' }}"><div class="img">{% if it.img %}<img src="{{ it.img }}" loading="lazy" alt="">{% endif %}</div></a>
+<div class="card"><a href="{{ '/sets/'+it.id if kind=='set' else '/minifigs/'+it.id }}"><div class="img">{% if it.img %}<img src="{{ it.img }}" loading="lazy" alt="">{% endif %}</div></a>
 <div class="body"><div class="name">{{ it.name }}</div><span class="muted">{{ it.id }} · {{ it.sub }}</span>
 <span class="badge" {{ 'hidden' if it.id not in owned }}>Owned{% if owned.get(it.id,0)>1 %} ×{{ owned[it.id] }}{% endif %}</span></div>
 <div class="foot"><select class="cond"><option>new</option><option>used</option></select><button onclick="addItem('{{ kind }}','{{ it.id }}',this)">+ Add</button></div></div>{% endfor %}</div>

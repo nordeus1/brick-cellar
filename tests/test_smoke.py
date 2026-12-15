@@ -22,9 +22,12 @@ def test_flow():
     with TestClient(app) as c:
         seed()
         assert c.get("/api/health").json()["status"] == "ok"
-        for p in ["/", "/sets", "/minifigs", "/collection", "/settings", "/sets/75192-1", "/sets?q=falcon"]:
+        for p in ["/", "/sets", "/minifigs", "/collection", "/settings", "/sets/75192-1", "/sets?q=falcon",
+                  "/sets?q=&theme=&page=1", "/sets?theme=1", "/minifigs/fig-000001"]:
             assert c.get(p).status_code == 200, p
         assert "Millennium" in c.get("/sets?q=falcon").text
+        assert "Millennium" in c.get("/minifigs/fig-000001").text  # minifig page lists its sets
+        assert c.get("/minifigs/nope").status_code == 404
         r = c.post("/api/collection", json={"kind": "set", "item_id": "75192-1", "purchase_price": 500})
         assert r.status_code == 200
         cid = r.json()["id"]

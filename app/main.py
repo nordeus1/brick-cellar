@@ -79,20 +79,21 @@ def enrich(db, c):
 
 
 @app.get("/sets", response_class=HTMLResponse)
-def sets_page(request: Request, q: str = "", theme: int | None = None, page: int = 1,
+def sets_page(request: Request, q: str = "", theme: str = "", page: int = 1,
               db: Session = Depends(get_db)):
     qs = db.query(BrickSet)
     if q:
         qs = qs.filter(or_(BrickSet.name.ilike(f"%{q}%"), BrickSet.set_num.ilike(f"{q}%")))
-    if theme:
-        qs = qs.filter(BrickSet.theme_id == theme)
+    theme_id = int(theme) if theme.strip().isdigit() else None   # the form sends theme="" for "All themes"
+    if theme_id:
+        qs = qs.filter(BrickSet.theme_id == theme_id)
     total = qs.count()
     items = qs.order_by(BrickSet.year.desc(), BrickSet.name).offset((page - 1) * PAGE).limit(PAGE).all()
     themes = db.query(Theme).order_by(Theme.name).all()
     return templates.TemplateResponse(request, "catalog.html", dict(
         kind="set", title="Sets", items=[{"id": s.set_num, "name": s.name, "img": s.img_url,
                                          "sub": f"{s.year or ''} · {s.num_parts or 0} pcs"} for s in items],
-        owned=owned_map(db, "set"), q=q, theme=theme, themes=themes, page=page, total=total, pages=-(-total // PAGE)))
+        owned=owned_map(db, "set"), q=q, theme=theme_id, themes=themes, page=page, total=total, pages=-(-total // PAGE)))
 
 
 @app.get("/minifigs", response_class=HTMLResponse)
@@ -120,6 +121,19 @@ def set_detail(request: Request, set_num: str, db: Session = Depends(get_db)):
         s=s, theme=theme, figs=figs, owned=owned_map(db, "set").get(set_num, 0),
         price_new=prices.best_price(db, "set", set_num, "new"), price_used=prices.best_price(db, "set", set_num, "used"),
         owned_figs=owned_map(db, "minifig")))
+
+
+@app.get("/minifigs/{fig_num}", response_class=HTMLResponse)
+def minifig_detail(request: Request, fig_num: str, db: Session = Depends(get_db)):
+    m = db.get(Minifig, fig_num)
+    if not m:
+        raise HTTPException(404, "Minifigure not found")
+    sets = (db.query(BrickSet, SetMinifig.quantity).join(SetMinifig, SetMinifig.set_num == BrickSet.set_num)
+            .filter(SetMinifig.fig_num == fig_num).order_by(BrickSet.year.desc()).all())
+    return templates.TemplateResponse(request, "minifig_detail.html", dict(
+        m=m, sets=sets, owned=owned_map(db, "minifig").get(fig_num, 0),
+        price_new=prices.best_price(db, "minifig", fig_num, "new"),
+        price_used=prices.best_price(db, "minifig", fig_num, "used")))
 
 
 @app.get("/collection", response_class=HTMLResponse)
