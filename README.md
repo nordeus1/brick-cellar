@@ -15,6 +15,8 @@ Self-hosted tracker for your brick collection: a searchable catalog of sets and 
 - Market prices from BrickLink (6-month sold average), plus manual prices that always win
 - Price history: one point per item and source per day, charts on item pages, a collection value chart and biggest 30-day movers on the dashboard (daily background refresh and snapshot)
 - **Cheapest in Polish shops**: a separate list (`/cheapest`) with the lowest current price per set from promoklocki.pl. Owned sets are checked daily, any other set can be added to the list. These are offers, so they never count towards your collection value
+- Set cards in the list show the market price and the cached promoklocki price; "Fetch cheapest PL prices for this page" fills in the rest (one request per second)
+- Bulk add: "Add all minifigures of this set" on a set page, and "Add all minifigures of <series>" on the Sets list when a theme is selected (sub-themes included, minifigures you already own are skipped, with a confirmation)
 - Display currency switch in the top bar (default `BRICKS_CURRENCY`; PLN, EUR, USD, GBP, CHF, CZK) using the official National Bank of Poland (NBP) mid rates, cached for 12 hours
 - Dashboard with owned counts, estimated value and total spent; CSV export
 - Updates with a single script, automatic database backup and rollback

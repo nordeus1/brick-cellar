@@ -11,10 +11,13 @@
 <select name="sort">{% for k,label in sorts %}<option value="{{ k }}" {{ 'selected' if filters.sort==k }}>Sort: {{ label }}</option>{% endfor %}</select>
 <select name="dir"><option value="desc" {{ 'selected' if filters.dir=='desc' }}>↓ high to low</option><option value="asc" {{ 'selected' if filters.dir=='asc' }}>↑ low to high</option></select>
 <button>Apply</button> <a class="btn ghost" href="?{{ qs({'tab': tab}) }}">Reset</a></form>
+{% if kind=='set' and items %}<p><button class="ghost" onclick="fetchPL(this)" data-sets='{{ items|map(attribute="id")|list|tojson }}'>Fetch cheapest PL prices for this page</button>
+{% if theme %}<button class="ghost" onclick="addSeries({{ theme }},this)" data-name="{{ theme_name }}">Add all minifigures of “{{ theme_name }}”</button>{% endif %}</p>{% endif %}
 {% if not items %}<p class="muted">No results.{% if total==0 and not q %} The catalog may still be syncing — see Settings.{% endif %}</p>{% endif %}
 <div class="grid">{% for it in items %}
 <div class="card"><a href="{{ '/sets/'+it.id if kind=='set' else '/minifigs/'+it.id }}"><div class="img"><img {{ img_attrs(it.img, it.id) }} loading="lazy" alt=""></div></a>
 <div class="body"><div class="name">{{ it.name }}</div><span class="muted">{{ it.id|short_num if kind=='set' else it.id }} · {{ it.sub }}</span>
+<br><span class="muted">{% if it.price %}Market {{ money(it.price) }}{% else %}Market —{% endif %}{% if kind=='set' %} · PL {% if it.promo %}<b>{{ money(it.promo.value, it.promo.currency) }}</b>{% else %}—{% endif %}{% endif %}</span>
 <span class="badge" {{ 'hidden' if it.id not in owned }}>Owned{% if owned.get(it.id,0)>1 %} ×{{ owned[it.id] }}{% endif %}</span></div>
 <div class="foot"><select class="cond"><option>new</option><option>used</option></select><button onclick="addItem('{{ kind }}','{{ it.id }}',this)">+ Add</button></div></div>{% endfor %}</div>
 <div class="pager">{% if page>1 %}<a class="btn ghost" href="?{{ qs(filters, page=page-1) }}">← Prev</a>{% endif %}

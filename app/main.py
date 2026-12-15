@@ -226,8 +226,10 @@ def sets_page(request: Request, q: str = "", theme: str = "", tab: str = "releas
     filters = dict(tab=tab, q=q, theme=theme_id or "", year_from=y_from if y_from is not None else "",
                    year_to=y_to if y_to is not None else "", owned=owned, sort=sort, dir=dir)
     return templates.TemplateResponse(request, "catalog.html", dict(
-        kind="set", title="Sets", items=[{"id": s.set_num, "name": s.name, "img": s.img_url, "sub": set_sub(s)} for s in items],
-        owned=owned_map(db, "set"), q=q, theme=theme_id, themes=themes, tab=tab, filters=filters,
+        kind="set", title="Sets", items=[{"id": s.set_num, "name": s.name, "img": s.img_url, "sub": set_sub(s),
+                "price": prices.best_price(db, "set", s.set_num, "new"), "promo": prices.watch_price(db, s.set_num)}
+               for s in items],
+        owned=owned_map(db, "set"), q=q, theme=theme_id, themes=themes, theme_name=(db.get(Theme, theme_id).name if theme_id and db.get(Theme, theme_id) else ""), tab=tab, filters=filters,
         sorts=[("year", "Year"), ("name", "Name"), ("parts", "Parts"), ("price", "Price")],
         page=page, total=total, pages=-(-total // PAGE)))
 
@@ -247,7 +249,8 @@ def minifigs_page(request: Request, q: str = "", owned: str = "", sort: str = "n
     return templates.TemplateResponse(request, "catalog.html", dict(
         kind="minifig", title="Minifigures",
         items=[{"id": m.fig_num, "name": m.name, "img": m.img_url,
-                "sub": f"{m.num_parts} parts" if m.num_parts else "parts n/a"} for m in items],
+                "sub": f"{m.num_parts} parts" if m.num_parts else "parts n/a",
+                "price": prices.best_price(db, "minifig", m.fig_num, "new"), "promo": None} for m in items],
         owned=owned_map(db, "minifig"), q=q, theme=None, themes=[], tab=None, filters=filters,
         sorts=[("name", "Name"), ("parts", "Parts"), ("price", "Price")],
         page=page, total=total, pages=-(-total // PAGE)))
@@ -389,6 +392,70 @@ def add_item(body: AddItem, db: Session = Depends(get_db)):
     return {"id": row.id, "quantity": row.quantity}
 
 
+def _add_missing_figs(db, wanted: dict[str, int], condition: str) -> dict:
+    """Add minifigures you don't own yet (in any condition). Returns counts."""
+    have = set(owned_map(db, "minifig"))
+    added = 0
+    for fig, q in wanted.items():
+        if fig in have:
+            continue
+        db.add(CollectionItem(kind="minifig", item_id=fig, quantity=q, condition=condition))
+        added += 1
+    db.commit()
+    return {"added": added, "already_owned": len(wanted) - added, "total": len(wanted)}
+
+
+class BulkSet(BaseModel):
+    set_num: str
+    condition: str = Field("new", pattern="^(new|used)$")
+
+
+@app.post("/api/collection/set-minifigs")
+def add_set_minifigs(body: BulkSet, db: Session = Depends(get_db)):
+    """Add every minifigure of one set (with the set's quantity) that you don't own yet."""
+    if not db.get(BrickSet, body.set_num):
+        raise HTTPException(404, "Set not found")
+    wanted = {r.fig_num: r.quantity for r in db.query(SetMinifig).filter_by(set_num=body.set_num)}
+    if not wanted:
+        raise HTTPException(404, "This set has no minifigures listed")
+    return _add_missing_figs(db, wanted, body.condition)
+
+
+class BulkTheme(BaseModel):
+    theme_id: int
+    condition: str = Field("new", pattern="^(new|used)$")
+    dry_run: bool = False
+
+
+def _theme_ids(db, root: int) -> list[int]:
+    ids, frontier = {root}, [root]
+    while frontier:
+        kids = [t.id for t in db.query(Theme).filter(Theme.parent_id.in_(frontier)).all() if t.id not in ids]
+        ids.update(kids)
+        frontier = kids
+    return list(ids)
+
+
+@app.post("/api/collection/series-minifigs")
+def add_series_minifigs(body: BulkTheme, db: Session = Depends(get_db)):
+    """Add every minifigure that comes with sets of a theme/series (and its sub-themes) that you don't own yet.
+    dry_run only counts, so the UI can ask for confirmation."""
+    if not db.get(Theme, body.theme_id):
+        raise HTTPException(404, "Theme not found")
+    set_nums = [s.set_num for s in db.query(BrickSet).filter(BrickSet.theme_id.in_(_theme_ids(db, body.theme_id)))]
+    wanted: dict[str, int] = {}
+    for i in range(0, len(set_nums), 500):
+        for r in db.query(SetMinifig).filter(SetMinifig.set_num.in_(set_nums[i:i + 500])):
+            wanted[r.fig_num] = max(wanted.get(r.fig_num, 0), r.quantity)
+    if not wanted:
+        raise HTTPException(404, "No minifigures listed for this series")
+    if body.dry_run:
+        have = set(owned_map(db, "minifig"))
+        n = sum(1 for f in wanted if f not in have)
+        return {"added": 0, "to_add": n, "already_owned": len(wanted) - n, "total": len(wanted)}
+    return _add_missing_figs(db, wanted, body.condition)
+
+
 @app.patch("/api/collection/{cid}")
 def update_item(cid: int, body: UpdateItem, db: Session = Depends(get_db)):
     row = db.get(CollectionItem, cid)
@@ -450,7 +517,8 @@ def cheapest_check(set_num: str, db: Session = Depends(get_db)):
     sn = _norm_set(db, set_num)
     res = prices.PROVIDERS_BY_NAME[prices.WATCH].fetch("set", sn, "new")
     if not res:
-        raise HTTPException(502, "promoklocki.pl returned no price for this set")
+        raise HTTPException(502, "promoklocki.pl returned no price for this set"
+                            + (f" ({prices.PromoKlockiProvider.last_error})" if prices.PromoKlockiProvider.last_error else ""))
     prices.set_price(db, "set", sn, prices.WATCH, "new", res[0], res[1])
     return {"set_num": sn, "value": res[0], "currency": res[1]}
 
@@ -463,6 +531,24 @@ def cheapest_refresh(db: Session = Depends(get_db)):
                 prices.refresh_item_from(d, prices.WATCH, p.kind, p.item_id, p.condition)
     threading.Thread(target=run, daemon=True).start()
     return {"started": True}
+
+
+class BatchBody(BaseModel):
+    set_nums: list[str]
+
+
+@app.post("/api/cheapest/batch")
+def cheapest_batch(body: BatchBody):
+    """Fetch promoklocki prices for several sets in the background (one request per second)."""
+    nums = [n for n in dict.fromkeys(body.set_nums)][:100]
+
+    def run():
+        with SessionLocal() as d:
+            for n in nums:
+                if d.get(BrickSet, n):
+                    prices.refresh_item_from(d, prices.WATCH, "set", n, "new")
+    threading.Thread(target=run, daemon=True).start()
+    return {"started": True, "count": len(nums)}
 
 
 @app.delete("/api/cheapest/{set_num}")
