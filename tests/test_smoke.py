@@ -12,6 +12,7 @@ def seed():
     with SessionLocal() as db:
         db.add_all([Theme(id=1, name="Star Wars"),
                     BrickSet(set_num="75192-1", name="Millennium Falcon", year=2017, theme_id=1, num_parts=7541),
+                    BrickSet(set_num="30752-1", name="Future Batmobile", year=2099, theme_id=1, num_parts=0),
                     Minifig(fig_num="fig-000001", name="Han Solo", num_parts=4)])
         db.commit()
         db.add(SetMinifig(set_num="75192-1", fig_num="fig-000001", quantity=1))
@@ -28,6 +29,9 @@ def test_flow():
         assert "Millennium" in c.get("/sets?q=falcon").text
         assert "Millennium" in c.get("/minifigs/fig-000001").text  # minifig page lists its sets
         assert c.get("/minifigs/nope").status_code == 404
+        listing = c.get("/sets").text
+        assert "2099 (upcoming) · parts n/a" in listing and "0 pcs" not in listing
+        assert listing.index("Millennium") < listing.index("Future Batmobile")   # released sets first
         body = c.get("/sets?q=falcon").text
         assert "75192 ·" in body and "75192-1 ·" not in body          # number shown without the -1 suffix
         assert "cdn.rebrickable.com/media/sets/75192-1.jpg" in body    # image fallback when img_url is empty

@@ -1,4 +1,5 @@
 import csv
+from datetime import date
 import io
 import threading
 from contextlib import asynccontextmanager
@@ -22,6 +23,14 @@ templates = Jinja2Templates(directory=str(config.BASE_DIR / "templates"))
 def short_num(num: str) -> str:
     """Show '75192' for '75192-1' (the usual single-version case); keep '-2', '-3'... visible."""
     return num[:-2] if num.endswith("-1") else num
+
+
+def set_sub(s) -> str:
+    """'2021 · 1234 pcs'. Sets announced for a future year, or with no parts list yet, say so."""
+    year = f"{s.year}" if s.year else ""
+    if s.year and s.year > date.today().year:
+        year += " (upcoming)"
+    return f"{year} · {s.num_parts} pcs" if s.num_parts else f"{year} · parts n/a"
 
 
 def img_src(url: str | None, num: str) -> str:
@@ -101,11 +110,13 @@ def sets_page(request: Request, q: str = "", theme: str = "", page: int = 1,
     if theme_id:
         qs = qs.filter(BrickSet.theme_id == theme_id)
     total = qs.count()
-    items = qs.order_by(BrickSet.year.desc(), BrickSet.name).offset((page - 1) * PAGE).limit(PAGE).all()
+    # Already-released sets first (newest first); announced sets with a future year and no parts list come last.
+    upcoming = BrickSet.year > date.today().year
+    items = qs.order_by(upcoming, BrickSet.year.desc(), BrickSet.name).offset((page - 1) * PAGE).limit(PAGE).all()
     themes = db.query(Theme).order_by(Theme.name).all()
     return templates.TemplateResponse(request, "catalog.html", dict(
         kind="set", title="Sets", items=[{"id": s.set_num, "name": s.name, "img": s.img_url,
-                                         "sub": f"{s.year or ''} · {s.num_parts or 0} pcs"} for s in items],
+                                         "sub": set_sub(s)} for s in items],
         owned=owned_map(db, "set"), q=q, theme=theme_id, themes=themes, page=page, total=total, pages=-(-total // PAGE)))
 
 
@@ -118,7 +129,7 @@ def minifigs_page(request: Request, q: str = "", page: int = 1, db: Session = De
     items = qs.order_by(Minifig.name).offset((page - 1) * PAGE).limit(PAGE).all()
     return templates.TemplateResponse(request, "catalog.html", dict(
         kind="minifig", title="Minifigures", items=[{"id": m.fig_num, "name": m.name, "img": m.img_url,
-                                                    "sub": f"{m.num_parts or 0} parts"} for m in items],
+                                                    "sub": f"{m.num_parts} parts" if m.num_parts else "parts n/a"} for m in items],
         owned=owned_map(db, "minifig"), q=q, theme=None, themes=[], page=page, total=total, pages=-(-total // PAGE)))
 
 
