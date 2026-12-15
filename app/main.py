@@ -477,22 +477,31 @@ def _n_missing(db) -> int:
 
 
 @app.get("/collection", response_class=HTMLResponse)
-def collection_page(request: Request, kind: str = "", sort: str = "added", db: Session = Depends(get_db)):
+def collection_page(request: Request, kind: str = "", sort: str = "added", theme: str = "", db: Session = Depends(get_db)):
     qs = db.query(CollectionItem)
     if kind in ("set", "minifig"):
         qs = qs.filter_by(kind=kind)
     comp = completeness(db)
     items = [enrich(db, c, comp) for c in qs.order_by(CollectionItem.added_at.desc())]
     sort = sort if sort in ("added", "name", "value", "series", "year") else "added"
+    # Series/theme of every item: the set's theme, or the minifigure's first series.
+    set_ids = [i["item_id"] for i in items if i["kind"] == "set"]
+    fig_ids = [i["item_id"] for i in items if i["kind"] == "minifig"]
+    theme_of = dict(db.query(BrickSet.set_num, Theme.name).join(Theme, Theme.id == BrickSet.theme_id)
+                    .filter(BrickSet.set_num.in_(set_ids)).all()) if set_ids else {}
+    sq = _fig_series_subq()
+    series_of = dict(db.query(sq.c.fn, sq.c.sname).filter(sq.c.fn.in_(fig_ids)).all()) if fig_ids else {}
+    for i in items:
+        i["series"] = (theme_of if i["kind"] == "set" else series_of).get(i["item_id"]) or "No series"
+    counts: dict[str, int] = {}
+    for i in items:
+        counts[i["series"]] = counts.get(i["series"], 0) + 1
+    theme_chips = sorted(counts.items(), key=lambda kv: (kv[0] == "No series", -kv[1], _natural(kv[0])))
+    if theme in counts:
+        items = [i for i in items if i["series"] == theme]
+    else:
+        theme = ""
     if sort == "series":   # grouped by series/theme (e.g. Speed Champions, Collectible Minifigures Series 29)
-        set_ids = [i["item_id"] for i in items if i["kind"] == "set"]
-        fig_ids = [i["item_id"] for i in items if i["kind"] == "minifig"]
-        theme_of = dict(db.query(BrickSet.set_num, Theme.name).join(Theme, Theme.id == BrickSet.theme_id)
-                        .filter(BrickSet.set_num.in_(set_ids)).all()) if set_ids else {}
-        sq = _fig_series_subq()
-        series_of = dict(db.query(sq.c.fn, sq.c.sname).filter(sq.c.fn.in_(fig_ids)).all()) if fig_ids else {}
-        for i in items:
-            i["series"] = (theme_of if i["kind"] == "set" else series_of).get(i["item_id"]) or "No series"
         items.sort(key=lambda i: (i["series"] == "No series", _natural(i["series"]), i["name"].lower()))
     elif sort == "year":
         items.sort(key=lambda i: (i["year"] is None, -(i["year"] or 0), i["name"].lower()))
@@ -504,7 +513,7 @@ def collection_page(request: Request, kind: str = "", sort: str = "added", db: S
     n_sets = sum(i["quantity"] for i in items if i["kind"] == "set")
     n_figs = sum(i["quantity"] for i in items if i["kind"] == "minifig")
     return templates.TemplateResponse(request, "collection.html", dict(
-        items=items, kind=kind, sort=sort, n_sets=n_sets, n_figs=n_figs, value=value, missing=missing,
+        items=items, kind=kind, sort=sort, theme=theme, theme_chips=theme_chips, n_sets=n_sets, n_figs=n_figs, value=value, missing=missing,
         providers=[p.name for p in prices.PROVIDERS if p.configured()]))
 
 

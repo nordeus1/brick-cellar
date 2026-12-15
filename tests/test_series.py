@@ -191,3 +191,22 @@ def test_release_year_shown_for_sets_and_minifigs():
             assert c.post("/api/collection", json={"kind": kind, "item_id": i}).status_code == 200
         t = c.get("/collection?sort=year").text
         assert "· 2022 ·" in t and "· 2015 ·" in t
+
+
+def test_collection_theme_filter_buttons():
+    from urllib.parse import quote
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.add_all([Theme(id=850, name="Flt Speed"), Theme(id=851, name="Flt Space"),
+                        BrickSet(set_num="93001-1", name="Flt Racer", year=2022, theme_id=850),
+                        BrickSet(set_num="93002-1", name="Flt Rocket", year=2021, theme_id=851)])
+            db.commit()
+        for n in ("93001-1", "93002-1"):
+            assert c.post("/api/collection", json={"kind": "set", "item_id": n}).status_code == 200
+        t = c.get("/collection").text
+        assert "All themes" in t and "theme=Flt+Speed" in t and "theme=Flt+Space" in t
+        t = c.get("/collection?theme=Flt+Speed").text
+        grid = t.split('<div class="cgrid">')[1]
+        assert "Flt Racer" in grid and "Flt Rocket" not in grid
+        assert "Flt Rocket" not in c.get("/collection?kind=set&theme=Flt+Speed&sort=name").text.split('<div class="cgrid">')[1]
+        assert "Flt Rocket" in c.get("/collection?theme=Does+Not+Exist").text.split('<div class="cgrid">')[1]   # unknown theme is ignored
