@@ -14,6 +14,15 @@ async function setPrice(id,cur){const v=prompt('Manual price ('+cur+'):');if(v==
 async function refreshPrices(){try{const r=await api('POST','/api/prices/refresh');toast('Price refresh started');setTimeout(()=>location.reload(),5000)}catch(e){}}
 async function setCurrency(c){try{await api('POST','/api/settings/currency',{currency:c});location.reload()}catch(e){location.reload()}}
 async function checkCheapest(n){n=(n||'').trim();if(!n)return;try{const r=await api('POST','/api/cheapest/check?set_num='+encodeURIComponent(n));toast('Cheapest: '+r.value.toFixed(2)+' '+r.currency);setTimeout(()=>location.reload(),900)}catch(e){}}
+async function fetchPL(btn){const sets=JSON.parse(btn.dataset.sets);const r=await api('POST','/api/cheapest/batch',{set_nums:sets});
+  toast('Fetching '+r.count+' prices, about '+r.count+' s…');setTimeout(()=>location.reload(),Math.min(r.count*1200+1500,60000))}
+async function addSetFigs(sn,btn){const cond=btn.closest('p').querySelector('select.cond').value;
+  const r=await api('POST','/api/collection/set-minifigs',{set_num:sn,condition:cond});
+  toast('Added '+r.added+' minifigure(s)'+(r.already_owned?', '+r.already_owned+' already owned':''));setTimeout(()=>location.reload(),1200)}
+async function addSeries(id,btn){const c=await api('POST','/api/collection/series-minifigs',{theme_id:id,dry_run:true});
+  if(!c.to_add){toast('Nothing to add: you already own all '+c.total+' minifigures');return}
+  if(!confirm('Add '+c.to_add+' minifigure(s) from “'+btn.dataset.name+'” as new? ('+c.already_owned+' already owned, skipped)'))return;
+  const r=await api('POST','/api/collection/series-minifigs',{theme_id:id});toast('Added '+r.added+' minifigure(s)');setTimeout(()=>location.reload(),1200)}
 async function startSync(){await api('POST','/api/sync');toast('Catalog sync started');setTimeout(()=>location.reload(),3000)}
 // Image fallback chain: try each alternative source in data-alt, then show a "no image" placeholder.
 function imgFail(el){

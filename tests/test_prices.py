@@ -112,3 +112,33 @@ def test_cheapest_and_currency_endpoints(nbp, monkeypatch):
         assert c.delete("/api/cheapest/77777-1").json()["deleted"]
         assert "Test Cheap" not in c.get("/cheapest").text
         c.post("/api/settings/currency", json={"currency": "EUR"})
+
+
+def test_bulk_minifigs_and_list_prices(nbp, monkeypatch):
+    from app.models import CollectionItem, Minifig, SetMinifig
+    monkeypatch.setattr(config, "CURRENCY", "EUR")
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.add_all([Theme(id=50, name="Series X"), Theme(id=51, name="Sub X", parent_id=50),
+                        BrickSet(set_num="900-1", name="Pack A", year=2020, theme_id=50),
+                        BrickSet(set_num="901-1", name="Pack B", year=2020, theme_id=51),
+                        Minifig(fig_num="fig-9001", name="A"), Minifig(fig_num="fig-9002", name="B"),
+                        Minifig(fig_num="fig-9003", name="C")])
+            db.commit()
+            db.add_all([SetMinifig(set_num="900-1", fig_num="fig-9001", quantity=2),
+                        SetMinifig(set_num="900-1", fig_num="fig-9002", quantity=1),
+                        SetMinifig(set_num="901-1", fig_num="fig-9003", quantity=1)])
+            db.add(CollectionItem(kind="minifig", item_id="fig-9002", quantity=1, condition="used"))
+            db.commit()
+        r = c.post("/api/collection/set-minifigs", json={"set_num": "900-1"}).json()
+        assert r == {"added": 1, "already_owned": 1, "total": 2}
+        assert c.post("/api/collection/set-minifigs", json={"set_num": "nope"}).status_code == 404
+        d = c.post("/api/collection/series-minifigs", json={"theme_id": 50, "dry_run": True}).json()
+        assert d["to_add"] == 1 and d["total"] == 3          # sub-theme included, owned skipped
+        assert c.post("/api/collection/series-minifigs", json={"theme_id": 50}).json()["added"] == 1
+        assert c.post("/api/collection/series-minifigs", json={"theme_id": 50, "dry_run": True}).json()["to_add"] == 0
+        with SessionLocal() as db:
+            prices.set_price(db, "set", "900-1", "promoklocki", "new", 80, "PLN")
+        page = c.get("/sets?theme=50&q=Pack").text
+        assert "PL" in page and "Add all minifigures of" in page and "20.00 EUR" in page
+        assert c.post("/api/cheapest/batch", json={"set_nums": ["900-1"]}).json()["count"] == 1

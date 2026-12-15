@@ -75,6 +75,7 @@ class PromoKlockiProvider(PriceProvider):
     KEYS = ("price", "min_price", "minimal_price", "lowest_price", "lowest", "cena", "value")
     _lock = threading.Lock()
     _last = 0.0
+    last_error = ""
 
     def configured(self):
         return True
@@ -121,15 +122,22 @@ class PromoKlockiProvider(PriceProvider):
             PromoKlockiProvider._last = time.time()
             r = requests.get(self.url.format(n), timeout=15,
                              headers={"User-Agent": f"BrickCellar/{config.VERSION}", "Accept": "application/json"})
+        PromoKlockiProvider.last_error = ""
         if not r.ok:
             log.warning("promoklocki %s -> %s", n, r.status_code)
+            PromoKlockiProvider.last_error = f"HTTP {r.status_code}"
             return None
         try:
             data = r.json()
         except ValueError:
             data = r.text
         val = self.parse(data)
-        return (val, "PLN") if val and val > 0 else None
+        if not (val and val > 0):
+            body = (r.text or "")[:200]
+            log.warning("promoklocki %s: no price in response: %s", n, body)
+            PromoKlockiProvider.last_error = f"unrecognised answer: {body}"
+            return None
+        return val, "PLN"
 
 
 PROVIDERS: list[PriceProvider] = [BrickLinkProvider(), PromoKlockiProvider()]
