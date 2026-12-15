@@ -205,11 +205,29 @@ def _sorted(query, columns: dict, sort: str, direction: str, default: str, id_co
     return query.order_by(col.asc().nulls_last() if asc else col.desc().nulls_last(), id_col), sort, "asc" if asc else "desc"
 
 
+def _pack_set_nums(db):
+    """Set numbers that are really blind-bag minifigure packs (Rebrickable lists them as sets).
+
+    A pack is a set in a 'Collectible Minifigures' theme (or any child theme), or a 71xxx set that
+    contains minifigures - 71049 (F1) is one of those, whatever theme it sits in.
+    """
+    labels = _theme_labels(db)
+    tids = [tid for tid, lab in labels.items() if "collectible minifig" in lab.lower()]
+    nums = {r[0] for r in db.query(BrickSet.set_num).filter(BrickSet.theme_id.in_(tids))} if tids else set()
+    nums |= {r[0] for r in db.query(BrickSet.set_num).join(SetMinifig, SetMinifig.set_num == BrickSet.set_num)
+             .filter(BrickSet.set_num.like("71%")).distinct()}
+    return nums
+
+
 @app.get("/sets", response_class=HTMLResponse)
 def sets_page(request: Request, q: str = "", theme: str = "", tab: str = "released", year_from: str = "",
               year_to: str = "", owned: str = "", sort: str = "year", dir: str = "desc", page: int = 1,
-              db: Session = Depends(get_db)):
+              packs: str = "", db: Session = Depends(get_db)):
     query = db.query(BrickSet)
+    if packs != "yes":   # minifigure packs belong under Minifigures, not in the sets list
+        hidden = _pack_set_nums(db)
+        if hidden:
+            query = query.filter(BrickSet.set_num.notin_(hidden))
     if q:
         query = query.filter(or_(BrickSet.name.ilike(f"%{q}%"), BrickSet.set_num.ilike(f"{q}%")))
     theme_id = _int(theme)   # the form sends theme="" for "All themes"
@@ -234,7 +252,7 @@ def sets_page(request: Request, q: str = "", theme: str = "", tab: str = "releas
     fig_counts = dict(db.query(SetMinifig.set_num, func.count(SetMinifig.fig_num))
                       .filter(SetMinifig.set_num.in_([s.set_num for s in items])).group_by(SetMinifig.set_num).all())
     filters = dict(tab=tab, q=q, theme=theme_id or "", year_from=y_from if y_from is not None else "",
-                   year_to=y_to if y_to is not None else "", owned=owned, sort=sort, dir=dir)
+                   year_to=y_to if y_to is not None else "", owned=owned, packs=packs, sort=sort, dir=dir)
     return templates.TemplateResponse(request, "catalog.html", dict(
         kind="set", title="Sets", items=[{"id": s.set_num, "name": s.name, "img": s.img_url, "sub": set_sub(s),
                 "price": prices.best_price(db, "set", s.set_num, "new"), "promo": prices.watch_price(db, s.set_num),

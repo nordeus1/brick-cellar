@@ -11,6 +11,7 @@
 <select name="owned"><option value="">Owned or not</option><option value="yes" {{ 'selected' if filters.owned=='yes' }}>Owned</option><option value="no" {{ 'selected' if filters.owned=='no' }}>Not owned</option></select>
 <select name="sort">{% for k,label in sorts %}<option value="{{ k }}" {{ 'selected' if filters.sort==k }}>Sort: {{ label }}</option>{% endfor %}</select>
 <select name="dir"><option value="desc" {{ 'selected' if filters.dir=='desc' }}>↓ high to low</option><option value="asc" {{ 'selected' if filters.dir=='asc' }}>↑ low to high</option></select>
+{% if kind=='set' %}<label><input type="checkbox" name="packs" value="yes" {{ 'checked' if filters.packs=='yes' }}> Show minifigure packs</label>{% endif %}
 <button>Apply</button> <a class="btn ghost" href="?{{ qs({'tab': tab}) }}">Reset</a></form>
 {% if items and (kind=='set' or theme) %}<p>{% if kind=='set' %}<button class="ghost" onclick="fetchPL(this)" data-sets='{{ items|map(attribute="id")|list|tojson }}'>Fetch Polish shop prices for this page</button>{% endif %}
 {% if theme %}<a class="btn ghost" href="/series/{{ theme }}">Series overview</a> {% endif %}
