@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block content %}
+<h1>Retiring soon</h1>
+<p class="lead">Sets you marked with a retirement date (open a set and fill in <b>Retirement</b>). LEGO publishes no retirement data, so dates are yours to enter.
+{% if alerts_on %}You get one alert when a set is {{ soon }} days from retirement.{% else %}Set <code>BRICKS_ALERT_URL</code> to get an alert {{ soon }} days before a date.{% endif %}</p>
+{% if rows %}<table><thead><tr><th>Set</th><th>Retires</th><th>Left</th><th>Owned</th><th>Note</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><a href="/sets/{{ r.set.set_num }}">{{ r.set.set_num|short_num }} · {{ r.set.name }}</a></td>
+<td>{{ r.date or '—' }}</td>
+<td>{% if r.days is none %}—{% elif r.days < 0 %}<span class="pill">gone</span>{% elif r.days <= soon %}<span class="pill warn">{{ r.days }} d</span>{% else %}{{ r.days }} d{% endif %}</td>
+<td>{{ owned.get(r.set.set_num, 0) or '—' }}</td><td>{{ r.note or '' }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="muted">Nothing marked yet.</p>{% endif %}
+{% endblock %}

@@ -4,7 +4,7 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 
-from . import backup, cheapest, config, prices, sync, valuation
+from . import alerts, backup, cheapest, config, prices, retirement, sync, valuation
 from .db import SessionLocal
 from .meta import get_meta, set_meta
 
@@ -26,8 +26,10 @@ def tick() -> None:
             try:
                 backup.auto_backup()
                 set_meta(db, "last_backup", date.today().isoformat())
-            except Exception:  # noqa: BLE001
+                alerts.job_ok("backup", db)
+            except Exception as e:  # noqa: BLE001
                 log.exception("auto backup failed")
+                alerts.job_failed("backup", e, db)
         if config.AUTO_PRICES and get_meta(db, "last_price_refresh") != date.today().isoformat():
             try:
                 if any(p.configured() for p in prices.PROVIDERS):
@@ -36,14 +38,24 @@ def tick() -> None:
                 if nums and not cheapest.status["running"]:
                     cheapest.run(nums)
                 set_meta(db, "last_price_refresh", date.today().isoformat())
-            except Exception:  # noqa: BLE001
+                alerts.job_ok("price_refresh", db)
+            except Exception as e:  # noqa: BLE001
                 log.exception("price refresh failed")
+                alerts.job_failed("price_refresh", e, db)
         if get_meta(db, "last_snapshot") != date.today().isoformat():
             try:
                 valuation.take_snapshot(db)
                 set_meta(db, "last_snapshot", date.today().isoformat())
-            except Exception:  # noqa: BLE001
+                alerts.job_ok("value_snapshot", db)
+            except Exception as e:  # noqa: BLE001
                 log.exception("value snapshot failed")
+                alerts.job_failed("value_snapshot", e, db)
+        if get_meta(db, "last_retire_check") != date.today().isoformat():
+            try:
+                retirement.alert_soon(db)
+                set_meta(db, "last_retire_check", date.today().isoformat())
+            except Exception:  # noqa: BLE001
+                log.exception("retirement check failed")
         if not sync.status["running"] and due(get_meta(db, "last_sync"), config.AUTO_SYNC_DAYS):
             log.info("starting scheduled catalog sync")
             sync.start_sync_thread()

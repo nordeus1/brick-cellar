@@ -35,3 +35,9 @@ AUTO_BACKUP = os.getenv("BRICKS_AUTO_BACKUP", "1") == "1"
 AUTO_PRICES = os.getenv("BRICKS_AUTO_PRICES", "1") == "1"
 BACKUP_KEEP = int(os.getenv("BRICKS_BACKUP_KEEP", "7"))
 BACKUP_DIR = DATA_DIR / "backups"
+
+# Ops: failure alerts, metrics, update check
+ALERT_URL = os.getenv("BRICKS_ALERT_URL", "")          # ntfy topic URL or any webhook; empty = no alerts
+ALERT_FORMAT = os.getenv("BRICKS_ALERT_FORMAT", "text")   # "text" (ntfy style) or "json" ({"title","message"})
+METRICS_TOKEN = os.getenv("BRICKS_METRICS_TOKEN", "")  # bearer token for /metrics (needed when login is on)
+UPDATE_REPO = os.getenv("BRICKS_UPDATE_REPO", "nordeus1/brick-cellar")   # "" disables the update check

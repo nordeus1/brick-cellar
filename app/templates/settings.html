@@ -2,7 +2,7 @@
 <h1>Settings</h1>
 <nav class="setnav" aria-label="Settings sections">
 <a class="btn ghost" href="#keys">API keys</a><a class="btn ghost" href="#prices">Prices &amp; currency</a><a class="btn ghost" href="#catalog">Catalog</a>
-<a class="btn ghost" href="#backups">Backups</a><a class="btn ghost" href="#security">Security</a></nav>
+<a class="btn ghost" href="#backups">Backups</a><a class="btn ghost" href="#diagnostics">Diagnostics</a><a class="btn ghost" href="#updates">Updates &amp; alerts</a><a class="btn ghost" href="#security">Security</a></nav>
 
 {% macro keyrow(r, hint) %}<div class="keyrow"><div><b>{{ r.label }}</b><small>{{ r.name }}</small></div>
 <div><input type="password" id="sec-{{ r.name }}" autocomplete="new-password" placeholder="{{ 'replace saved value' if r.source else 'paste value' }}" {{ 'disabled' if not secrets_ok }}>
@@ -55,6 +55,18 @@
 <p><a class="btn" href="/api/backup">Download backup</a> <button class="ghost" onclick="backupNow()">Save a backup in the container</button></p>
 {% if backups %}<ul>{% for b in backups %}<li>{{ b.name }} · {{ b.size_mb }} MB · {{ b.time }}</li>{% endfor %}</ul>{% endif %}
 <p class="muted">Restore: stop the service, copy a backup over <code>{{ data_dir }}/bricks.db</code>, start it again. Keep <code>/etc/brick-cellar.env</code> too, it holds the master key.</p></section>
+
+<section class="sec" id="diagnostics"><h2>Diagnostics</h2>
+<p class="lead">Tests every external service from this server and shows the raw answer. Use it when prices or the catalog look wrong.</p>
+<button onclick="runDiagnostics(this)">Run checks</button>
+<table id="diag" hidden><thead><tr><th>Service</th><th>Result</th><th>Time</th><th>Details</th></tr></thead><tbody></tbody></table></section>
+
+<section class="sec" id="updates"><h2>Updates &amp; alerts</h2>
+<p>Running <b>{{ version }}</b>. <span id="updinfo" class="muted">checking for a newer release…</span></p>
+<p>Update command (Proxmox host): <code>pct exec 103 -- bash /opt/brick-cellar/scripts/update.sh --all</code></p>
+<p>Failure alerts: {% if alerts_on %}<span class="pill ok">on</span>{% else %}<span class="pill warn">off</span> set <code>BRICKS_ALERT_URL</code> (an ntfy topic URL or any webhook) in <code>/etc/brick-cellar.env</code> and restart the service{% endif %}.</p>
+<p>Metrics for Prometheus: <code>/metrics</code>{% if login_enabled %} (login is on, so send <code>Authorization: Bearer $BRICKS_METRICS_TOKEN</code>){% endif %}. Health check: <code>/api/health</code>.</p>
+{% if jobs %}<table><thead><tr><th>Job</th><th>Last success (UTC)</th><th>Status</th></tr></thead><tbody>{% for j in jobs %}<tr><td>{{ j.job }}</td><td>{{ j.ok_at or 'never' }}</td><td>{% if j.error %}<span class="pill warn">failing</span> {{ j.err_at }}: {{ j.error }}{% else %}<span class="pill ok">ok</span>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}</section>
 
 <section class="sec" id="security"><h2>Security</h2>
 {% if login_enabled %}<p><span class="pill ok">Login on</span> Change the password with <code>BRICKS_PASSWORD</code> in <code>/etc/brick-cellar.env</code>, then restart the service.</p>

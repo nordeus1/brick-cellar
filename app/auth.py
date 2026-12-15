@@ -9,7 +9,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from . import config
 
 COOKIE = "bricks_session"
-OPEN_PATHS = ("/login", "/static/", "/api/health", "/manifest.webmanifest", "/sw.js")
+OPEN_PATHS = ("/login", "/static/", "/api/health", "/metrics", "/manifest.webmanifest", "/sw.js")
 _failures: dict[str, list[float]] = {}
 
 
