@@ -155,3 +155,18 @@ def test_minifigs_grouped_by_series_headings():
         t = c.get("/minifigs?sort=series").text
         assert "Sort: Series (grouped)" in t
         assert 'class="grp"' not in c.get("/minifigs?sort=name").text
+
+
+def test_collection_sorted_by_series():
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.add_all([Theme(id=830, name="Coll Speed"), Theme(id=831, name="Coll Space"),
+                        BrickSet(set_num="91001-1", name="Coll Racer", year=2022, theme_id=830),
+                        BrickSet(set_num="91002-1", name="Coll Rocket", year=2021, theme_id=831),
+                        BrickSet(set_num="91003-1", name="Coll Truck", year=2020, theme_id=830)])
+            db.commit()
+        for n in ("91001-1", "91002-1", "91003-1"):
+            assert c.post("/api/collection", json={"kind": "set", "item_id": n}).status_code == 200
+        t = c.get("/collection?sort=series").text
+        assert t.index("Coll Space</h3>") < t.index("Coll Rocket") < t.index("Coll Speed</h3>") < t.index("Coll Racer") < t.index("Coll Truck")
+        assert 'class="grp"' not in c.get("/collection?sort=name").text

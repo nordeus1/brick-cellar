@@ -461,8 +461,18 @@ def collection_page(request: Request, kind: str = "", sort: str = "added", db: S
         qs = qs.filter_by(kind=kind)
     comp = completeness(db)
     items = [enrich(db, c, comp) for c in qs.order_by(CollectionItem.added_at.desc())]
-    sort = sort if sort in ("added", "name", "value") else "added"
-    if sort == "name":
+    sort = sort if sort in ("added", "name", "value", "series") else "added"
+    if sort == "series":   # grouped by series/theme (e.g. Speed Champions, Collectible Minifigures Series 29)
+        set_ids = [i["item_id"] for i in items if i["kind"] == "set"]
+        fig_ids = [i["item_id"] for i in items if i["kind"] == "minifig"]
+        theme_of = dict(db.query(BrickSet.set_num, Theme.name).join(Theme, Theme.id == BrickSet.theme_id)
+                        .filter(BrickSet.set_num.in_(set_ids)).all()) if set_ids else {}
+        sq = _fig_series_subq()
+        series_of = dict(db.query(sq.c.fn, sq.c.sname).filter(sq.c.fn.in_(fig_ids)).all()) if fig_ids else {}
+        for i in items:
+            i["series"] = (theme_of if i["kind"] == "set" else series_of).get(i["item_id"]) or "No series"
+        items.sort(key=lambda i: (i["series"] == "No series", _natural(i["series"]), i["name"].lower()))
+    elif sort == "name":
         items.sort(key=lambda i: i["name"].lower())
     elif sort == "value":
         items.sort(key=lambda i: -((i["price"] or 0) * i["quantity"]))
