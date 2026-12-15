@@ -36,7 +36,7 @@ def test_secrets_api_stores_ciphertext_and_never_returns_value(monkeypatch):
             assert "SUPERSECRETKEY" not in row.token and "SUPERSECRETKEY" not in row.salt
         assert secrets_store.get("REBRICKABLE_API_KEY") == "SUPERSECRETKEY"
         page = c.get("/settings").text
-        assert "saved in the UI" in page and "SUPERSECRETKEY" not in page
+        assert ">saved<" in page and "How to get BrickLink API keys" in page and "SUPERSECRETKEY" not in page
         for n, v in zip(secrets_store.NAMES[1:], "abcd"):
             c.put(f"/api/secrets/{n}", json={"value": v})
         assert prices.BrickLinkProvider().configured()

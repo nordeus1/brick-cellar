@@ -1,0 +1,5 @@
+<span class="tabs">
+<a class="btn {{ '' if tab=='all' else 'ghost' }}" href="/collection?{{ qs({'sort': sort}) }}">All</a>
+<a class="btn {{ '' if tab=='set' else 'ghost' }}" href="/collection?{{ qs({'kind':'set','sort': sort}) }}">Sets</a>
+<a class="btn {{ '' if tab=='minifig' else 'ghost' }}" href="/collection?{{ qs({'kind':'minifig','sort': sort}) }}">Minifigures</a>
+<a class="btn {{ '' if tab=='missing' else 'ghost' }}" href="/missing">Still to find{% if n_missing %} <span class="badge">{{ n_missing }}</span>{% endif %}</a></span>
