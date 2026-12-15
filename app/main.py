@@ -19,7 +19,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import auth, backup, charts, config, fx, mocs, prices, scheduler, sync, valuation
+from . import auth, backup, charts, config, fx, mocs, prices, secrets_store, scheduler, sync, valuation
 from .db import SessionLocal, get_db, init_db
 from .models import (BrickSet, CollectionItem, Meta, Minifig, Price, PriceHistory, SetMinifig, Theme,
                      ValueSnapshot)
@@ -347,7 +347,7 @@ def cheapest_page(request: Request, db: Session = Depends(get_db)):
 @app.get("/settings", response_class=HTMLResponse)
 def settings_page(request: Request, db: Session = Depends(get_db)):
     return templates.TemplateResponse(request, "settings.html", dict(
-        last_sync=meta(db, "last_sync"), syncing=sync.status, rb_key=bool(config.REBRICKABLE_API_KEY),
+        last_sync=meta(db, "last_sync"), syncing=sync.status, secret_rows=secrets_store.status(), secrets_ok=secrets_store.available(),
         login_enabled=auth.enabled(), backups=backup.list_backups(), auto_backup=config.AUTO_BACKUP,
         auto_sync_days=config.AUTO_SYNC_DAYS, last_backup=meta(db, "last_backup"),
         rates_ok=bool(fx.rates()), providers=[(p.name, p.configured()) for p in prices.PROVIDERS], data_dir=str(config.DATA_DIR)))
@@ -589,6 +589,32 @@ def set_currency(body: CurrencyBody):
         raise HTTPException(502, "NBP exchange rates are not available right now")
     fx.set_display_currency(body.currency)
     return {"currency": body.currency, "rate_date": fx.rate_date()}
+
+
+class SecretBody(BaseModel):
+    value: str = Field(min_length=1, max_length=500)
+
+
+@app.put("/api/secrets/{name}")
+def put_secret(name: str, body: SecretBody):
+    """Save an API key encrypted. The value is never returned by any endpoint."""
+    if name not in secrets_store.NAMES:
+        raise HTTPException(404, "Unknown key")
+    if not secrets_store.available():
+        raise HTTPException(400, "BRICKS_MASTER_KEY is not set in /etc/brick-cellar.env (update.sh adds it); keys cannot be stored safely without it")
+    value = body.value.strip()
+    if not value:
+        raise HTTPException(400, "Empty value")
+    secrets_store.set_value(name, value)
+    return {"saved": name}
+
+
+@app.delete("/api/secrets/{name}")
+def delete_secret(name: str):
+    if name not in secrets_store.NAMES:
+        raise HTTPException(404, "Unknown key")
+    secrets_store.delete(name)
+    return {"deleted": name}
 
 
 @app.post("/api/sync")

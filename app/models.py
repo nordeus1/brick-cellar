@@ -92,6 +92,15 @@ class PriceHistory(Base):
     day: Mapped[date] = mapped_column(Date)
 
 
+class Secret(Base):
+    """API key saved from the UI: AES-GCM ciphertext plus the scrypt salt (see secrets_store.py)."""
+    __tablename__ = "secrets"
+    name: Mapped[str] = mapped_column(String, primary_key=True)
+    salt: Mapped[str] = mapped_column(String)
+    token: Mapped[str] = mapped_column(String)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class ValueSnapshot(Base):
     """Estimated collection value per day, in the base currency (BRICKS_CURRENCY)."""
     __tablename__ = "value_snapshots"

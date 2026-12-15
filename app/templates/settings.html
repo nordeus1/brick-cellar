@@ -3,10 +3,16 @@
 <div class="stat"><h3>Catalog (Rebrickable CSV dumps)</h3>
 <p>Last sync: {{ last_sync or 'never' }}. {% if syncing.running %}Running: {{ syncing.step }}…{% endif %}{% if syncing.error %}<br><b>Error:</b> {{ syncing.error }}{% endif %}</p>
 <button onclick="startSync()">Sync now</button></div><br>
-<div class="stat"><h3>Integrations</h3><ul>
-<li>Rebrickable API key: {{ 'configured' if rb_key else 'not set (optional; used for BrickLink ID mapping of minifigs)' }}</li>
-{% for n,ok in providers %}<li>Price provider <b>{{ n }}</b>: {{ 'configured' if ok else 'not configured' }}</li>{% endfor %}</ul>
-<p class="muted">Keys are set in <code>/etc/brick-cellar.env</code>, then <code>systemctl restart brick-cellar</code>.</p></div>
+<div class="stat"><h3>API keys</h3>
+<p class="muted">Keys saved here are stored <b>encrypted</b> (AES-256-GCM, key derived with scrypt and a random salt per key from <code>BRICKS_MASTER_KEY</code>). They are never shown again and are not readable in the database or in downloaded backups. A key saved here overrides one from <code>/etc/brick-cellar.env</code>.</p>
+{% if not secrets_ok %}<p><b>Saving is disabled:</b> <code>BRICKS_MASTER_KEY</code> is not set. Run <code>update.sh</code> (it adds one) and restart.</p>{% endif %}
+{% if not login_enabled %}<p><b>Login is off,</b> so anyone who can open this page could replace your keys. Set a password first.</p>{% endif %}
+<div class="tablewrap"><table><tr><th>Key</th><th>Status</th><th>New value</th><th></th></tr>
+{% for r in secret_rows %}<tr><td>{{ r.label }}<br><span class="muted">{{ r.name }}</span></td>
+<td>{% if r.source=='ui' %}saved in the UI<br><span class="muted">{{ r.updated.strftime('%Y-%m-%d %H:%M') }} UTC</span>{% elif r.source=='env' %}from the env file{% else %}<span class="muted">not set</span>{% endif %}</td>
+<td><input type="password" id="sec-{{ r.name }}" autocomplete="new-password" placeholder="paste value" style="width:100%" {{ 'disabled' if not secrets_ok }}></td>
+<td><button onclick="saveSecret('{{ r.name }}')" {{ 'disabled' if not secrets_ok }}>Save</button>{% if r.source=='ui' %} <button class="ghost" onclick="removeSecret('{{ r.name }}')">Remove</button>{% endif %}</td></tr>{% endfor %}</table></div>
+<p class="muted">Rebrickable: needed for MOCs and BrickLink minifigure mapping. BrickLink: all four values are needed for prices. Price providers: {% for n,ok in providers %}<b>{{ n }}</b> {{ 'ready' if ok else 'not configured' }}{{ ', ' if not loop.last }}{% endfor %}.</p></div>
 <br><div class="stat"><h3>Prices and currency</h3>
 <p>Display currency: <b>{{ display_cur() }}</b> (change it in the top bar). Exchange rates come from the National Bank of Poland (NBP, table A, mid rate){% if rate_date() %}, effective {{ rate_date() }}{% endif %}{% if not rates_ok %} — <b>rates are not available right now</b>{% endif %}.
 Purchase and manual prices are stored in the base currency <b>{{ currency }}</b> and converted for display only.</p>

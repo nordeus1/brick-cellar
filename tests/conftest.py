@@ -11,7 +11,10 @@ def no_network_fx(monkeypatch):
         raise OSError("offline in tests")
     monkeypatch.setattr(fx, "_fetch", offline)
     fx._cache.update(rates=None, at=0.0, display=None, display_at=0.0)
+    from app import secrets_store
+    secrets_store.reset_cache()
     yield
+    secrets_store.reset_cache()
     from app.db import SessionLocal
     from app.models import Meta
     try:
